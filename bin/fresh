@@ -123,7 +123,7 @@ while [[ $# -gt 0 ]]; do
       echo -e "  ${C_CYAN}-v, --verbose${NC}          Show live command outputs instead of spinners"
       echo -e "  ${C_CYAN}-m, --macos${NC}            Check & install recommended macOS software updates"
       echo -e "  ${C_CYAN}-t, --trash${NC}            Empty macOS user Trash during cleanup"
-      echo -e "  ${C_CYAN}--enable-autostart${NC}     Run when enabled/login, then check hourly"
+      echo -e "  ${C_CYAN}--enable-autostart${NC}     Check hourly after login for maintenance"
       echo -e "  ${C_CYAN}--disable-autostart${NC}    Disable automated login maintenance"
       echo -e "  ${C_CYAN}--skip-brew${NC}            Skip Homebrew maintenance"
       echo -e "  ${C_CYAN}--skip-node${NC}            Skip Node package managers (npm, pnpm, yarn, bun, deno)"
@@ -195,7 +195,7 @@ if [ "$ENABLE_AUTOSTART" = true ]; then
         <string>--autostart</string>
     </array>
     <key>RunAtLoad</key>
-    <true/>
+    <false/>
     <key>StartInterval</key>
     <integer>3600</integer>
     <key>ProcessType</key>
@@ -215,7 +215,7 @@ EOF
   launchctl bootout "$USER_DOMAIN" "$PLIST_FILE" 2>/dev/null || true
   launchctl enable "$USER_DOMAIN/com.suhaib.fresh"
   launchctl bootstrap "$USER_DOMAIN" "$PLIST_FILE"
-  echo -e "${C_GREEN}✔${NC} Autostart enabled. It runs now, at login, and hourly; the 3-hour cooldown limits maintenance runs."
+  echo -e "${C_GREEN}✔${NC} Autostart enabled. It checks hourly after login; the 3-hour cooldown limits maintenance runs."
   exit 0
 fi
 

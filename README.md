@@ -31,7 +31,7 @@ All-in-One macOS Package & Space Optimizer
 - 🚀 **Tool Detection:** Detects supported tools in your current `PATH` and runs their documented update or cache-cleaning actions.
 - 🔒 **TLS Maintenance:** Updates an installed Homebrew CA bundle, rehashes available Homebrew OpenSSL certificate directories, and updates `certifi` through the active `pip3`.
 - 🔋 **Background Scheduling:** The optional LaunchAgent uses macOS background scheduling and low-priority I/O. macOS chooses CPU core placement; E-core use is possible but not guaranteed. Automated runs skip when battery is below 25%.
-- 🤖 **Scheduled Startup Maintenance:** The LaunchAgent runs when loaded or at login, then checks hourly. If internet is unavailable, it retries on the next hourly check. Maintenance runs are separated by a 3-hour cooldown.
+- 🤖 **Scheduled Startup Maintenance:** The LaunchAgent is loaded at login and checks hourly; the first maintenance check occurs within an hour. If internet is unavailable, it retries on the next hourly check. Maintenance runs are separated by a 3-hour cooldown.
 - 🎨 **Terminal UI:** Animated spinners run in an interactive terminal. Background runs write task output to `~/Library/Logs/fresh/`.
 
 ---
@@ -152,7 +152,7 @@ fresh --macos
 fresh --trash
 # or: fresh -t
 
-# 🤖 Run when enabled, at login, and check hourly for internet access
+# 🤖 Check hourly after login for internet access
 fresh --enable-autostart
 
 # 🛑 Disable automated background maintenance
@@ -184,7 +184,7 @@ fresh --skip-containers
 2. **Background Scheduling:** `ProcessType: Background` classifies the job for macOS resource management. Core placement remains an operating-system decision; E-core placement is not guaranteed.
 3. **Throttled Disk I/O:** Configured with `LowPriorityIO` and `Nice: 15`, ensuring background tasks yield immediately to user applications.
 4. **Low-Battery Safeguard:** If running on battery power below **25%**, automated maintenance skips that check.
-5. **Hourly Retry and Cooldown:** The LaunchAgent checks hourly. If internet is unavailable, it exits and tries again on the next hourly check. The 3-hour cooldown limits full maintenance runs.
+5. **Hourly Retry and Cooldown:** The LaunchAgent checks hourly after login; the first check occurs within an hour. If internet is unavailable, it exits and tries again on the next hourly check. The 3-hour cooldown limits full maintenance runs.
 
 ---
 
