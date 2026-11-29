@@ -4,7 +4,7 @@
 
 ### **The Modern, Multi-Ecosystem Package Updater & Disk Optimizer for macOS**
 
-*One command to upgrade every package manager, secure your TLS trust store, purge stale developer caches, and reclaim gigabytes of disk space.*
+*One command to maintain supported package managers, clean selected caches, and report the net free-space change.*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Platform: macOS](https://img.shields.io/badge/Platform-macOS-white?logo=apple&logoColor=black)](https://apple.com)
@@ -28,11 +28,11 @@ All-in-One macOS Package & Space Optimizer
 
 ## ✨ Highlights
 
-- 🚀 **Zero-Config Autodetection:** Discovers whatever developer toolchains you have installed (Homebrew, NPM, PNPM, Yarn, Bun, Deno, Pip, Pipx, uv, Conda, Rust, Go, Java, PHP, Docker) and optimizes them without manual configuration.
-- 🔒 **TLS & Root CA Security:** Automatically updates Mozilla Root CA certificates, rehashes OpenSSL 3 & 4 directories, and upgrades Python `certifi` to protect against expired, compromised, or revoked SSL authorities.
-- 🔋 **Battery-First & Apple Silicon Native:** Configured with macOS `ProcessType: Background` to run exclusively on low-power **Efficiency cores (E-cores)** with low-priority I/O. Automatically pauses background maintenance if battery is below 25%.
-- 🤖 **Zero-Touch Startup Maintenance:** Optional macOS `launchd` integration that runs silently when you log in and connect to the internet, then notifies you via desktop banner.
-- 🎨 **Catppuccin Mocha UI:** Beautiful animated spinners, real-time status icons, and an aligned summary card—zero terminal spam or log clutter.
+- 🚀 **Tool Detection:** Detects supported tools in your current `PATH` and runs their documented update or cache-cleaning actions.
+- 🔒 **TLS Maintenance:** Updates an installed Homebrew CA bundle, rehashes available Homebrew OpenSSL certificate directories, and updates `certifi` through the active `pip3`.
+- 🔋 **Background Scheduling:** The optional LaunchAgent uses macOS background scheduling and low-priority I/O. macOS chooses CPU core placement; E-core use is possible but not guaranteed. Automated runs skip when battery is below 25%.
+- 🤖 **Scheduled Startup Maintenance:** The LaunchAgent runs when loaded or at login, then checks hourly. If internet is unavailable, it retries on the next hourly check. Maintenance runs are separated by a 3-hour cooldown.
+- 🎨 **Terminal UI:** Animated spinners run in an interactive terminal. Background runs write task output to `~/Library/Logs/fresh/`.
 
 ---
 
@@ -65,10 +65,11 @@ git clone https://github.com/suhaibbinyounis/fresh.git ~/projects/fresh
 cd ~/projects/fresh && ./install.sh
 ```
 
-Ensure `~/.local/bin` is in your `$PATH` (standard on modern macOS):
+Ensure `~/.local/bin` is in your `$PATH` for interactive use:
 ```zsh
 export PATH="$HOME/.local/bin:$PATH"
 ```
+For zsh, put this in `~/.zprofile` so login shells also receive it.
 </details>
 
 ---
@@ -82,15 +83,15 @@ export PATH="$HOME/.local/bin:$PATH"
  / __/ /  /  __(__  ) / / /
 /_/ /_/   \___/____/_/ /_/ 
 
-All-in-One macOS Package & Space Optimizer v2.1
+All-in-One macOS Package & Space Optimizer v2.1.2
 
 ✔ 🍺 Homebrew: Formulae & casks up to date
 ✔ 📦 Homebrew: Packages upgraded
 ✔ 🧹 Homebrew: Orphaned dependencies removed
 ✔ 💾 Homebrew: Old bottles and caches purged
-✔ 🔒 Security: CA certificate bundle & OpenSSL trust synced
-✔ ⚡ NPM: Global packages updated
-✔ 🗄️ NPM: Cache verified and compressed
+✔ 🔒 Security: Available CA bundles maintained
+✔ ⚡ NPM: Package manager and global packages updated
+✔ 🗄️ NPM: Cache purged
 ✔ 🐍 Python: Pip and packages upgraded
 ✔ 🗑️ Python: Pip wheel cache purged
 ✔ 🦀 Rust: Toolchains updated via rustup
@@ -101,14 +102,14 @@ All-in-One macOS Package & Space Optimizer v2.1
 │  ✨  Maintenance Complete!                            │
 ├────────────────────────────────────────────────────────┤
 │  ⏱  Time Elapsed:   28s                               │
-│  💾 Space Recovered: 3.12 GB                           │
-│  🍺 Homebrew         Updated & Cleaned                 │
-│  🔒 CA Trust         Bundle & Certs Synced             │
-│  ⚡ NPM Global       Updated & Cache Purged            │
-│  🐍 Python / Pip     Up to Date & Cache Purged         │
-│  🦀 Rust / Rustup    Toolchains Updated                │
-│  🐹 Go               Module & Build Cache Cleared      │
-│  🧹 System Caches    Xcode, Wrangler & Temp Cleared    │
+│  💾 Net Free-space Change: +3.12 GB                    │
+│  🍺 Homebrew         Maintenance attempted             │
+│  🔒 CA Trust         Available bundles maintained      │
+│  ⚡ NPM Global       Maintenance attempted             │
+│  🐍 Python / Pip     Maintenance attempted             │
+│  🦀 Rust / Rustup    Update attempted                  │
+│  🐹 Go               Cache cleanup attempted           │
+│  🧹 System Caches    Cleanup attempted                 │
 ╰────────────────────────────────────────────────────────╯
 ```
 
@@ -116,29 +117,32 @@ All-in-One macOS Package & Space Optimizer v2.1
 
 ## 🧰 Supported Ecosystems
 
-`fresh` checks your environment in milliseconds. If a tool isn't installed, it skips it cleanly without wasting CPU cycles.
+`fresh` checks the tools available in the current `PATH`. Package updates use the active tool installation or environment; they do not update every environment on the machine. Failed tasks are listed in the summary and task log. The free-space figure is the net change during the run, not an attribution of space reclaimed by each task.
 
 | Ecosystem | Detected Tools | Maintenance Actions Performed |
 | :--- | :--- | :--- |
-| **🔒 Security & TLS** | `ca-certificates`, `certifi`, OpenSSL | Upgrades Mozilla root CA bundle, rehashes OpenSSL 3 & 4 hashes, upgrades `certifi` |
-| **🍺 Homebrew** | `brew` | Formulae & casks updated, packages upgraded, orphans autoremoved, bottles purged |
-| **⚡ JavaScript / TypeScript** | `npm`, `pnpm`, `yarn`, `bun`, `deno` | Global CLIs upgraded, runtime versions updated, package stores & caches pruned |
-| **🐍 Python** | `pip3`, `pipx`, `uv`, `conda` | Core tools updated, outdated packages upgraded, wheel & package caches purged |
-| **☕ Java / JVM** | `sdkman`, `gradle` | SDKMAN candidates upgraded, Gradle wrapper & build caches purged |
-| **🦀 Rust** | `rustup`, `cargo` | Toolchains updated via `rustup`, Cargo registry & git checkouts cleaned |
-| **🐹 Go** | `go` | Module cache, test cache, and build cache cleaned (`go clean -cache`) |
-| **🐘 PHP** | `composer` | Global tools updated, composer cache cleared |
-| **🍎 Apple / macOS** | `softwareupdate`, `mas` | Optional macOS system updates (`-m`), Mac App Store app upgrades |
-| **🐳 Containers** | `docker`, `podman` | Dangling images and build caches pruned (only runs if daemon is active) |
-| **🧹 System & Developer** | Xcode, Wrangler, Trash | Xcode `DerivedData`, `~/.cache`, `.DS_Store` files, and optional Trash emptying (`-t`) |
+| **🔒 Security & TLS** | Homebrew `ca-certificates`, Homebrew OpenSSL, `pip3` | Upgrades the installed Homebrew CA formula, rehashes existing OpenSSL cert directories under the active Homebrew prefix, and upgrades `certifi` in the active pip environment |
+| **🍺 Homebrew** | `brew` | Formulae and casks upgraded, orphans removed, and (unless `--skip-cache`) old downloads and bottles removed |
+| **⚡ JavaScript / TypeScript** | `npm`, `pnpm`, `yarn`, `bun`, `deno` | Updates npm/pnpm globals, Yarn Classic globals, Bun and Deno runtimes; cache cleanup is skipped with `--skip-cache`. Bun prunes old entries without removing its global store. |
+| **🐍 Python** | `pip3`, `pipx`, `uv`, `conda` | Upgrades pip and outdated packages in the active pip environment; upgrades pipx apps. uv and Conda actions clean caches only. |
+| **☕ Java / JVM** | `sdkman`, `gradle` | Updates SDKMAN and installed candidates; removes Gradle transform and journal caches only |
+| **🦀 Rust** | `rustup`, `cargo` | Updates Rust toolchains; optionally removes Cargo registry download and git checkout caches |
+| **🐹 Go** | `go` | Optionally clears module, test, and build caches (`go clean -cache -modcache -testcache`) |
+| **🐘 PHP** | `composer` | Updates global Composer packages and optionally clears Composer's cache |
+| **🍎 Apple / macOS** | `softwareupdate`, `mas` | Optional macOS system updates (`-m`; may require administrator or volume-owner credentials) and Mac App Store app upgrades |
+| **🐳 Containers** | `docker`, `podman` | Removes dangling images; Docker also prunes build cache. Stopped containers and volumes are preserved. Use `--skip-containers` to skip these actions. |
+| **🧹 System & Developer** | Xcode, Wrangler, Trash | Optionally clears `~/.cache`, Xcode `DerivedData`, Wrangler temp files, `.DS_Store` files under `~/projects`, and user Trash with `-t` |
 
 ---
 
 ## 💻 CLI Cheat Sheet
 
 ```zsh
-# 🟢 Standard run (updates all package managers & purges caches)
+# 🟢 Standard run
 fresh
+
+# 👀 Preview tasks without executing maintenance commands
+fresh --dry-run
 
 # 🍎 Include macOS system software updates
 fresh --macos
@@ -148,7 +152,7 @@ fresh --macos
 fresh --trash
 # or: fresh -t
 
-# 🤖 Enable automated background maintenance on boot & internet connect
+# 🤖 Run when enabled, at login, and check hourly for internet access
 fresh --enable-autostart
 
 # 🛑 Disable automated background maintenance
@@ -165,40 +169,51 @@ fresh --skip-python
 fresh --skip-rust
 fresh --skip-go
 fresh --skip-cache
+fresh --skip-containers
 ```
+
+`--skip-cache` skips cache pruning across package managers, developer tools, and containers. `--trash` is a separate explicit action and still runs if both flags are supplied.
 
 ---
 
 ## 🔋 Battery & Energy Architecture
 
-`fresh` is specifically optimized for Apple Silicon (M1, M2, M3, M4) and MacBook battery health:
+`fresh` uses macOS background scheduling for the optional LaunchAgent:
 
 1. **Zero Standing Footprint:** `fresh` is **not a daemon**. It runs once, finishes in seconds, and completely exits (0% CPU, 0 MB RAM when idle).
-2. **Efficiency Core Scheduling:** The LaunchAgent runs under macOS `ProcessType: Background`, instructing Grand Central Dispatch to schedule tasks exclusively on low-power **E-cores**.
+2. **Background Scheduling:** `ProcessType: Background` classifies the job for macOS resource management. Core placement remains an operating-system decision; E-core placement is not guaranteed.
 3. **Throttled Disk I/O:** Configured with `LowPriorityIO` and `Nice: 15`, ensuring background tasks yield immediately to user applications.
-4. **Low-Battery Safeguard:** If running on battery power and charge is below **25%**, automated startup maintenance automatically cancels itself to preserve battery.
-5. **3-Hour Cooldown:** Automated maintenance enforces a strict 3-hour minimum interval, preventing repeated runs if your laptop lid is repeatedly opened and closed.
+4. **Low-Battery Safeguard:** If running on battery power below **25%**, automated maintenance skips that check.
+5. **Hourly Retry and Cooldown:** The LaunchAgent checks hourly. If internet is unavailable, it exits and tries again on the next hourly check. The 3-hour cooldown limits full maintenance runs.
 
 ---
 
 ## ❓ FAQ
 
 #### Does `fresh` require `sudo` / admin privileges?
-**No.** `fresh` operates 100% within standard user permissions. It never asks for, requires, or logs your system password.
+The normal maintenance run does not call `sudo`. The optional `--macos` action invokes Apple's `softwareupdate` command, which can require administrator or Apple silicon volume-owner credentials. Package managers may also report their own permission errors.
 
 #### How do I update `fresh`?
-Pull the latest release from the repository:
+For a Homebrew install, run:
+```bash
+brew upgrade fresh
+```
+
+For a repository install at the default path, pull the latest code:
 ```bash
 cd ~/projects/fresh && git pull
 ```
-Because the binary in `~/.local/bin` is symlinked directly to your project repository, all updates are immediately active.
+If you cloned elsewhere, use that checkout directory. The `~/.local/bin` symlink points at the checkout, so pulled changes are immediately active.
 
 #### How do I uninstall `fresh`?
+For a Homebrew install:
 ```bash
-# 1. Disable autostart if active
-fresh --disable-autostart
+brew uninstall fresh
+```
 
-# 2. Remove symlinks and project folder
+For a repository or curl install at the default path, disable autostart if active, then remove the symlinks and clone:
+```bash
+fresh --disable-autostart
 rm -f ~/.local/bin/fresh ~/.local/bin/sysupdate
 rm -rf ~/projects/fresh
 ```
