@@ -1,6 +1,6 @@
 #!/bin/zsh
 # ==============================================================================
-# fresh (v2.2.0) - Modern All-in-One Package Updater & Disk Space Optimizer
+# fresh (v2.2.1) - Modern All-in-One Package Updater & Disk Space Optimizer
 # Autodetects: Homebrew, NPM, PNPM, Yarn, Bun, Deno, Pip, Pipx, uv, Conda,
 #              Rustup, Cargo, Go, Composer, Mac App Store (mas), Docker, Podman
 # Optional: macOS System Software Updates (--macos / -m)
@@ -11,17 +11,21 @@ set -e
 setopt NULL_GLOB 2>/dev/null || true
 setopt PIPE_FAIL
 
-VERSION="2.2.0"
+VERSION="2.2.1"
 
 # --- Catppuccin Mocha Palette & Styling ---
 BOLD="\033[1m"
 DIM="\033[2m"
 NC="\033[0m"
 
-# Colors
+# Colors (Catppuccin Mocha)
 C_TEXT="\033[38;2;205;214;244m"
+C_SUBTEXT="\033[38;2;166;173;200m"
+C_OVERLAY="\033[38;2;108;112;134m"
 C_BLUE="\033[38;2;137;180;250m"
+C_SAPPHIRE="\033[38;2;116;199;236m"
 C_CYAN="\033[38;2;137;220;235m"
+C_TEAL="\033[38;2;148;226;213m"
 C_GREEN="\033[38;2;166;227;161m"
 C_YELLOW="\033[38;2;249;226;175m"
 C_PEACH="\033[38;2;250;179;135m"
@@ -36,8 +40,12 @@ else
   DIM=""
   NC=""
   C_TEXT=""
+  C_SUBTEXT=""
+  C_OVERLAY=""
   C_BLUE=""
+  C_SAPPHIRE=""
   C_CYAN=""
+  C_TEAL=""
   C_GREEN=""
   C_YELLOW=""
   C_PEACH=""
@@ -74,7 +82,11 @@ SKIP_JAVA=false
 SKIP_PHP=false
 SKIP_MAS=false
 SKIP_MACOS_CLEANUP=false
+TASKS_TOTAL=0
+TASKS_PASSED=0
 TASK_FAILURES=0
+CURRENT_SECTION=""
+PRINTED_SECTION=""
 typeset -a FAILED_TASKS
 
 CONFIG_FILE="$HOME/.config/fresh/config"
@@ -704,30 +716,82 @@ upgrade_outdated_pip_packages() {
 
 PIP_EXTERNALLY_MANAGED=false
 
+format_duration() {
+  local secs=$1
+  if (( secs >= 60 )); then
+    printf "%dm %ds" $(( secs / 60 )) $(( secs % 60 ))
+  else
+    printf "%ds" "$secs"
+  fi
+}
+
+set_section() {
+  CURRENT_SECTION="$1"
+}
+
+print_section_if_needed() {
+  if [ -n "$CURRENT_SECTION" ] && [ "$CURRENT_SECTION" != "$PRINTED_SECTION" ]; then
+    echo -e "\n${BOLD}${C_MAUVE}▸ ${CURRENT_SECTION}${NC}"
+    PRINTED_SECTION="$CURRENT_SECTION"
+  fi
+}
+
+as_escape() {
+  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+
+send_notification() {
+  local title="$1"
+  local subtitle="$2"
+  local body="$3"
+  local sound="$4"
+  local open_log="${5:-false}"
+
+  if command -v terminal-notifier >/dev/null 2>&1; then
+    local -a tn_args
+    tn_args=( -title "$title" -subtitle "$subtitle" -message "$body" -sound "$sound" -group "com.suhaib.fresh" )
+    if [ "$open_log" = true ]; then
+      tn_args+=( -execute "open '$LOG_FILE'" )
+    fi
+    terminal-notifier "${tn_args[@]}" >/dev/null 2>&1 || true
+  else
+    local t_esc s_esc b_esc snd_esc
+    t_esc="$(as_escape "$title")"
+    s_esc="$(as_escape "$subtitle")"
+    b_esc="$(as_escape "$body")"
+    snd_esc="$(as_escape "$sound")"
+    osascript -e "display notification \"${b_esc}\" with title \"${t_esc}\" subtitle \"${s_esc}\" sound name \"${snd_esc}\"" 2>/dev/null || true
+  fi
+}
+
 run_task() {
   local icon="$1"
   local label="$2"
   local exit_code=0
+  local task_start task_elapsed elapsed_str
   shift 2
 
+  print_section_if_needed
+  TASKS_TOTAL=$((TASKS_TOTAL + 1))
+
   if [ "$DRY_RUN" = true ]; then
-    echo -e "${C_YELLOW}◌${NC} ${icon} ${label} ${DIM}(dry run; not executed)${NC}"
+    echo -e "  ${C_YELLOW}◌${NC} ${icon} ${C_TEXT}${label}${NC} ${C_OVERLAY}(dry run)${NC}"
     return 0
   fi
 
+  task_start=$(date +%s)
+
   if [ "$VERBOSE" = true ]; then
-    echo -e "\n${BOLD}${C_BLUE}${icon} ${label}...${NC}"
+    echo -e "\n  ${BOLD}${C_SAPPHIRE}${icon} ${label}${NC}"
     if "$@" 2>&1 | tee -a "$LOG_FILE"; then
-      echo -e "${C_GREEN}✔${NC} ${label} ${DIM}done${NC}"
-      return 0
+      exit_code=0
     else
       exit_code=$?
     fi
   elif [[ ! -t 1 ]]; then
-    echo -e "${C_BLUE}${icon} ${label}...${NC}"
+    echo -e "  ${C_SAPPHIRE}${icon} ${label}...${NC}"
     if "$@" >> "$LOG_FILE" 2>&1; then
-      echo -e "${C_GREEN}✔${NC} ${label} ${DIM}done${NC}"
-      return 0
+      exit_code=0
     else
       exit_code=$?
     fi
@@ -739,13 +803,20 @@ run_task() {
 
     local frames=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
     local i=1
+    local now_ts
     if [ "$INTERACTIVE" = true ]; then
       printf "\e[?25l" # Hide cursor
     fi
 
     while kill -0 "$pid" 2>/dev/null; do
       if [ "$INTERACTIVE" = true ]; then
-        printf "\r${C_BLUE}%s${NC} ${icon} %s\033[K" "${frames[$i]}" "$label"
+        now_ts=$(date +%s)
+        task_elapsed=$(( now_ts - task_start ))
+        if (( task_elapsed > 0 )); then
+          printf "\r  ${C_SAPPHIRE}%s${NC} ${icon} ${C_TEXT}%s${NC} ${C_OVERLAY}%s${NC}\033[K" "${frames[$i]}" "$label" "$(format_duration "$task_elapsed")"
+        else
+          printf "\r  ${C_SAPPHIRE}%s${NC} ${icon} ${C_TEXT}%s${NC}\033[K" "${frames[$i]}" "$label"
+        fi
       fi
       i=$(( (i % 10) + 1 ))
       sleep 0.08
@@ -763,10 +834,14 @@ run_task() {
     fi
   fi
 
+  task_elapsed=$(( $(date +%s) - task_start ))
+  elapsed_str="$(format_duration "$task_elapsed")"
+
   if [ $exit_code -eq 0 ]; then
-    printf "\r${C_GREEN}✔${NC} ${icon} %s\033[K\n" "$label"
+    TASKS_PASSED=$((TASKS_PASSED + 1))
+    printf "\r  ${C_GREEN}✔${NC} ${icon} ${C_TEXT}%s${NC} ${C_OVERLAY}%s${NC}\033[K\n" "$label" "$elapsed_str"
   else
-    printf "\r${C_RED}✖${NC} ${icon} %s ${DIM}(failed - see %s)${NC}\033[K\n" "$label" "$LOG_FILE"
+    printf "\r  ${C_RED}✖${NC} ${icon} ${C_TEXT}%s${NC} ${C_RED}failed${NC} ${C_OVERLAY}(%s · see %s)${NC}\033[K\n" "$label" "$elapsed_str" "$LOG_FILE"
     TASK_FAILURES=$((TASK_FAILURES + 1))
     FAILED_TASKS+=( "$label" )
   fi
@@ -821,19 +896,26 @@ if [ "$DRY_RUN" = false ]; then
 fi
 
 # --- Banner ---
-echo -e "${BOLD}${C_CYAN}"
-cat << 'EOF'
-    ____               __  
-   / __/______  _____/ /_ 
-  / /_/ ___/ _ \/ ___/ __ \
- / __/ /  /  __(__  ) / / /
-/_/ /_/   \___/____/_/ /_/ 
-EOF
-echo -e "${NC}${BOLD}All-in-One macOS Package & Space Optimizer${NC} ${DIM}v${VERSION}${NC}\n"
+echo
+echo -e "${BOLD}${C_MAUVE}    ____               __  ${NC}"
+echo -e "${BOLD}${C_BLUE}   / __/______  _____/ /_ ${NC}"
+echo -e "${BOLD}${C_SAPPHIRE}  / /_/ ___/ _ \\/ ___/ __ \\${NC}"
+echo -e "${BOLD}${C_CYAN} / __/ /  /  __(__  ) / / /${NC}"
+echo -e "${BOLD}${C_TEAL}/_/ /_/   \\___/____/_/ /_/ ${NC}"
+
+MODE_BADGES=""
+[ "$DRY_RUN" = true ] && MODE_BADGES+=" ${C_YELLOW}[dry-run]${NC}"
+[ "$DEEP_CLEAN" = true ] && MODE_BADGES+=" ${C_MAUVE}[deep]${NC}"
+[ "$EMPTY_TRASH" = true ] && MODE_BADGES+=" ${C_PEACH}[trash]${NC}"
+[ "$UPDATE_MACOS" = true ] && MODE_BADGES+=" ${C_BLUE}[macos]${NC}"
+[ "$VERBOSE" = true ] && MODE_BADGES+=" ${C_SUBTEXT}[verbose]${NC}"
+
+echo -e "${BOLD}${C_TEXT}macOS Package & System Optimizer${NC} ${C_OVERLAY}v${VERSION}${NC}${MODE_BADGES}"
+echo -e "${C_OVERLAY}──────────────────────────────────────────────────────${NC}"
 
 if [ "$SKIP_PYTHON" = false ] && command -v pip3 >/dev/null 2>&1 && pip3_is_externally_managed; then
   PIP_EXTERNALLY_MANAGED=true
-  echo -e "${C_YELLOW}ℹ${NC} Python: pip environment is externally managed; skipping pip installs per PEP 668."
+  echo -e "\n  ${C_YELLOW}ℹ${NC} ${C_SUBTEXT}Python: pip environment is externally managed; skipping pip installs per PEP 668.${NC}"
 fi
 
 START_BYTES=$(get_free_bytes)
@@ -844,6 +926,7 @@ typeset -a SUMMARY_ROWS
 # ==============================================================================
 # 1. macOS SYSTEM & MAC APP STORE
 # ==============================================================================
+set_section "System & App Store"
 if [ "$UPDATE_MACOS" = true ]; then
   run_task "🍏" "macOS: Installing recommended system software updates" softwareupdate --install --all --recommended
   SUMMARY_ROWS+=( "🍏 macOS System:Update attempted" )
@@ -857,6 +940,7 @@ fi
 # ==============================================================================
 # 2. HOMEBREW
 # ==============================================================================
+set_section "Packages & Toolchains"
 if [ "$SKIP_BREW" = false ] && command -v brew >/dev/null 2>&1; then
   run_task "🍺" "Homebrew: Updating formulae & casks" brew update
   run_task "📦" "Homebrew: Upgrading packages" brew upgrade
@@ -881,6 +965,7 @@ fi
 # ==============================================================================
 # 3. SECURITY & CA CERTIFICATES (Mozilla Bundle & OpenSSL Trust)
 # ==============================================================================
+set_section "Security & Certificates"
 CA_TASKS=false
 if [ "$SKIP_BREW" = false ] && command -v brew >/dev/null 2>&1; then
   if brew list --formula openssl@4 >/dev/null 2>&1 || brew list --formula openssl@3 >/dev/null 2>&1; then
@@ -912,6 +997,7 @@ fi
 # ==============================================================================
 # 4. NODE.JS & JAVASCRIPT ECOSYSTEM (Autodetected)
 # ==============================================================================
+set_section "Packages & Toolchains"
 if [ "$SKIP_NODE" = false ]; then
   # NPM
   if command -v npm >/dev/null 2>&1; then
@@ -1079,6 +1165,7 @@ fi
 # ==============================================================================
 # 10. CONTAINERS (Docker / Podman)
 # ==============================================================================
+set_section "Containers"
 if [ "$SKIP_CONTAINERS" = false ] && [ "$SKIP_CACHE" = false ]; then
   if [ "$SKIP_DOCKER" = false ] && command -v docker >/dev/null 2>&1; then
     if docker info >/dev/null 2>&1; then
@@ -1099,6 +1186,7 @@ fi
 # ==============================================================================
 # 11. DEVELOPER & SYSTEM CACHES
 # ==============================================================================
+set_section "Caches & macOS Hygiene"
 if [ "$SKIP_CACHE" = false ]; then
   run_task "🧹" "System: Clearing developer & app caches" zsh -c '
     setopt NULL_GLOB
@@ -1138,6 +1226,7 @@ if [ "$SKIP_MACOS_CLEANUP" = false ]; then
 fi
 
 if [ "$DEEP_CLEAN" = true ]; then
+  set_section "Deep Cleanup"
   run_task "🧽" "macOS Deep: Moving orphaned app remnants to Trash" clean_orphaned_app_data
   run_task "💿" "macOS Deep: Moving old Downloads installers (.dmg/.pkg) to Trash" clean_old_installers
   run_task "⏳" "macOS Deep: Thinning purgeable Time Machine local snapshots" thin_local_snapshots
@@ -1180,49 +1269,67 @@ else
   SPACE_DISPLAY="${DIM}No net change recorded${NC}"
 fi
 
-if (( TASK_FAILURES > 0 )); then
-  SUMMARY_ROWS+=( "⚠️ Failed Tasks:${TASK_FAILURES}" )
-fi
+DURATION_FORMATTED="$(format_duration "$DURATION")"
 
-DURATION_FORMATTED="${DURATION}s"
-
-# Render a compact summary without fixed-width box characters; terminal emoji
-# width varies, so fixed padding cannot align consistently across terminals.
-echo -e "\n${BOLD}${C_MAUVE}Maintenance summary${NC}"
+# Alignment-proof left-accented summary card (no right border, so emoji width never breaks alignment)
 if [ "$DRY_RUN" = true ]; then
-  echo -e "  ${BOLD}${C_YELLOW}◌ Dry run complete${NC}"
+  CARD_ACCENT="$C_YELLOW"
+  CARD_TITLE="${BOLD}${C_YELLOW}◌ Dry Run Complete${NC}"
+  TASKS_SUMMARY="${C_YELLOW}${TASKS_TOTAL} planned${NC}"
 elif (( TASK_FAILURES > 0 )); then
-  echo -e "  ${BOLD}${C_YELLOW}⚠ Maintenance finished with failures${NC}"
+  CARD_ACCENT="$C_PEACH"
+  CARD_TITLE="${BOLD}${C_PEACH}⚠ Finished With Failures${NC}"
+  TASKS_SUMMARY="${C_GREEN}${TASKS_PASSED} passed${NC}${C_OVERLAY} · ${NC}${C_RED}${TASK_FAILURES} failed${NC}"
 else
-  echo -e "  ${BOLD}${C_GREEN}✨ Maintenance complete${NC}"
+  CARD_ACCENT="$C_GREEN"
+  CARD_TITLE="${BOLD}${C_GREEN}✨ Maintenance Complete${NC}"
+  TASKS_SUMMARY="${C_GREEN}${TASKS_PASSED} passed${NC}"
 fi
-printf "  ⏱ Time elapsed: %s\n" "$DURATION_FORMATTED"
-printf "  💾 Free-space change: %b\n" "$SPACE_DISPLAY"
 
-for row in "${SUMMARY_ROWS[@]}"; do
-  key="${row%%:*}"
-  val="${row#*:}"
-  if [ "$DRY_RUN" = true ]; then
-    val="Planned"
-  fi
-  printf "  %s: %s\n" "$key" "$val"
-done
+echo
+echo -e "${CARD_ACCENT}╭─${NC} ${CARD_TITLE} ${C_OVERLAY}───────────────────────────${NC}"
+echo -e "${CARD_ACCENT}│${NC}  ${C_SUBTEXT}Duration${NC}     ${BOLD}${C_TEXT}${DURATION_FORMATTED}${NC}"
+echo -e "${CARD_ACCENT}│${NC}  ${C_SUBTEXT}Free Space${NC}   ${SPACE_DISPLAY}"
+echo -e "${CARD_ACCENT}│${NC}  ${C_SUBTEXT}Tasks${NC}        ${TASKS_SUMMARY}"
+
+if (( ${#SUMMARY_ROWS} > 0 )); then
+  echo -e "${CARD_ACCENT}│${NC}"
+  for row in "${SUMMARY_ROWS[@]}"; do
+    key="${row%%:*}"
+    val="${row#*:}"
+    if [ "$DRY_RUN" = true ]; then
+      val_colored="${C_YELLOW}Planned${NC}"
+    else
+      val_colored="${C_SUBTEXT}${val}${NC}"
+    fi
+    echo -e "${CARD_ACCENT}│${NC}  ${C_TEXT}${key}${NC} ${C_OVERLAY}·${NC} ${val_colored}"
+  done
+fi
+echo -e "${CARD_ACCENT}╰─────────────────────────────────────────────────────${NC}"
 echo
 
 if (( TASK_FAILURES > 0 )); then
-  echo -e "${C_RED}Failed tasks:${NC}"
+  echo -e "${BOLD}${C_RED}Failed tasks:${NC}"
   for failed_task in "${FAILED_TASKS[@]}"; do
-    echo -e "  ${C_RED}•${NC} ${failed_task}"
+    echo -e "  ${C_RED}✖${NC} ${C_TEXT}${failed_task}${NC}"
   done
-  echo -e "See the task log at ${LOG_FILE}."
+  echo -e "  ${C_OVERLAY}Log: ${LOG_FILE}${NC}\n"
 fi
 
 # Optional Desktop Notification
-if [ "$DRY_RUN" = false ] && [ "$NOTIFY" = true ] && [ "$DURATION" -ge 4 ]; then
+if [ "$DRY_RUN" = false ] && [ "$NOTIFY" = true ] && { [ "$IS_AUTOSTART" = false ] || [ "$DURATION" -ge 2 ]; }; then
   if (( TASK_FAILURES > 0 )); then
-    osascript -e "display notification \"${TASK_FAILURES} task(s) failed in ${DURATION}s\" with title \"fresh\" subtitle \"Maintenance finished with failures\"" 2>/dev/null || true
+    local_first_fail="${FAILED_TASKS[1]:-unknown task}"
+    send_notification "fresh" "⚠️ ${TASK_FAILURES} of ${TASKS_TOTAL} tasks failed (${DURATION_FORMATTED})" "${local_first_fail} — check fresh.log" "Basso" "true"
   else
-    osascript -e "display notification \"Net free-space change: $SPACE_FORMATTED in ${DURATION}s\" with title \"fresh\" subtitle \"Maintenance Complete ✨\"" 2>/dev/null || true
+    if (( DIFF_BYTES > 0 )); then
+      notif_body="Freed +${SPACE_FORMATTED} across ${#SUMMARY_ROWS} categories"
+    elif (( DIFF_BYTES < 0 )); then
+      notif_body="Net change -${SPACE_FORMATTED} across ${#SUMMARY_ROWS} categories"
+    else
+      notif_body="All ${#SUMMARY_ROWS} categories up to date"
+    fi
+    send_notification "fresh" "✨ ${TASKS_PASSED} tasks done in ${DURATION_FORMATTED}" "$notif_body" "Glass" "false"
   fi
 fi
 

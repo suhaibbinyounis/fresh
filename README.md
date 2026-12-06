@@ -82,35 +82,39 @@ For zsh, put this in `~/.zprofile` so login shells also receive it.
   / /_/ ___/ _ \/ ___/ __ \
  / __/ /  /  __(__  ) / / /
 /_/ /_/   \___/____/_/ /_/ 
+macOS Package & System Optimizer v2.2.1 [deep]
+──────────────────────────────────────────────────────
 
-All-in-One macOS Package & Space Optimizer v2.2.0
+▸ Packages & Toolchains
+  ✔ 🍺 Homebrew: Updating formulae & casks 3s
+  ✔ 📦 Homebrew: Upgrading packages 11s
+  ✔ 🧹 Homebrew: Removing orphaned dependencies 1s
+  ✔ 💾 Homebrew: Purging old bottles & caches 2s
+  ✔ ⚡ NPM: Updating package manager 2s
+  ✔ 🐍 Python: Upgrading pip 1s
+  ✔ 🦀 Rust: Updating toolchains via rustup 3s
 
-✔ 🍺 Homebrew: Updating formulae & casks
-✔ 📦 Homebrew: Upgrading packages
-✔ 🧹 Homebrew: Removing orphaned dependencies
-✔ 💾 Homebrew: Purging old bottles & caches
-✔ 🔒 Security: Rehashing installed Homebrew OpenSSL certificates
-✔ ⚡ NPM: Updating package manager
-✔ ⚡ NPM: Updating global packages
-✔ 🗄️ NPM: Cleaning global cache
-✔ 🐍 Python: Upgrading pip
-✔ 🐍 Python: Upgrading outdated packages in the active pip environment
-✔ 🗑️ Python: Purging pip wheel cache
-✔ 🦀 Rust: Updating toolchains via rustup
-✔ 🐹 Go: Cleaning module, build & test caches
-✔ 🧹 System: Clearing developer & app caches
+▸ Caches & macOS Hygiene
+  ✔ 🧹 System: Clearing developer & app caches 1s
+  ✔ 👻 macOS: Removing orphaned LaunchAgents 1s
+  ✔ 🔗 macOS: Removing broken symlinks 0s
 
-Maintenance summary
-  ✨ Maintenance complete
-  ⏱ Time elapsed: 28s
-  💾 Free-space change: +3.12 GB
-  🍺 Homebrew: Maintenance attempted
-  🔒 CA Trust: Maintenance attempted
-  ⚡ NPM Global: Maintenance attempted
-  🐍 Python / Pip: Maintenance attempted
-  🦀 Rust / Rustup: Update attempted
-  🐹 Go: Cache cleanup attempted
-  🧹 System Caches: Cleanup attempted
+▸ Deep Cleanup
+  ✔ 🧽 macOS Deep: Moving orphaned app remnants to Trash 2s
+  ✔ 💿 macOS Deep: Moving old Downloads installers (.dmg/.pkg) to Trash 1s
+
+╭─ ✨ Maintenance Complete ───────────────────────────
+│  Duration     28s
+│  Free Space   +3.12 GB
+│  Tasks        12 passed
+│
+│  🍺 Homebrew · Maintenance attempted
+│  ⚡ NPM Global · Maintenance attempted
+│  🐍 Python / Pip · Maintenance attempted
+│  🦀 Rust / Rustup · Update attempted
+│  👻 macOS Hygiene · Cleanup attempted
+│  🧽 macOS Deep Clean · Cleanup attempted
+╰─────────────────────────────────────────────────────
 ```
 
 ---
