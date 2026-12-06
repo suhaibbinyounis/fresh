@@ -6,12 +6,12 @@
 
 *Update every dev toolchain on your Mac, clear dead LaunchAgents and broken symlinks, and reclaim gigabytes of disk space—with zero background daemon and zero subscription.*
 
-[[https://img.shields.io/badge/Version-2.2.2-a6e3a1.svg]](https://github.com/suhaibbinyounis/fresh/releases)
-[[https://img.shields.io/badge/Platform-macOS-cdd6f4?logo=apple&logoColor=1e1e2e]](https://apple.com)
-[[https://img.shields.io/badge/Apple_Silicon-M1_|_M2_|_M3_|_M4-fab387?logo=apple&logoColor=1e1e2e]](https://apple.com)
-[[https://img.shields.io/badge/Pure-Zsh-f38ba8?logo=zsh&logoColor=1e1e2e]](https://www.zsh.org/)
-[[https://img.shields.io/badge/Theme-Catppuccin_Mocha-cba6f7]](https://github.com/catppuccin/catppuccin)
-[[https://img.shields.io/badge/License-MIT-89b4fa.svg]](LICENSE)
+[![Version](https://img.shields.io/badge/Version-2.2.2-a6e3a1.svg)](https://github.com/suhaibbinyounis/fresh/releases)
+[![Platform: macOS](https://img.shields.io/badge/Platform-macOS-cdd6f4?logo=apple&logoColor=1e1e2e)](https://apple.com)
+[![Apple Silicon](https://img.shields.io/badge/Apple_Silicon-M1_|_M2_|_M3_|_M4-fab387?logo=apple&logoColor=1e1e2e)](https://apple.com)
+[![Shell: Zsh](https://img.shields.io/badge/Pure-Zsh-f38ba8?logo=zsh&logoColor=1e1e2e)](https://www.zsh.org/)
+[![Theme: Catppuccin Mocha](https://img.shields.io/badge/Theme-Catppuccin_Mocha-cba6f7)](https://github.com/catppuccin/catppuccin)
+[![License: MIT](https://img.shields.io/badge/License-MIT-89b4fa.svg)](LICENSE)
 
 [Quick Start](#-quick-start) · [Preview](#%EF%B8%8F-preview) · [What It Does](#-supported-ecosystems--cleanups) · [Deep macOS Cleanup](#-deep-macos-cleanup---deep) · [CLI & Config](#-cli-reference) · [Autostart](#-background-autostart)
 
@@ -42,14 +42,14 @@ brew install suhaibbinyounis/tap/fresh
 ### 1-Line Quick Install
 
 ```bash
-curl -fsSL [https://raw.githubusercontent.com/suhaibbinyounis/fresh/main/install.sh](https://raw.githubusercontent.com/suhaibbinyounis/fresh/main/install.sh) | bash
+curl -fsSL https://raw.githubusercontent.com/suhaibbinyounis/fresh/main/install.sh | bash
 ```
 
 <details>
 <summary><b>Manual Install via Git Clone</b></summary>
 
 ```bash
-git clone [https://github.com/suhaibbinyounis/fresh.git](https://github.com/suhaibbinyounis/fresh.git) ~/Projects/fresh
+git clone https://github.com/suhaibbinyounis/fresh.git ~/Projects/fresh
 cd ~/Projects/fresh && ./install.sh
 ```
 
