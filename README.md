@@ -83,7 +83,7 @@ For zsh, put this in `~/.zprofile` so login shells also receive it.
  / __/ /  /  __(__  ) / / /
 /_/ /_/   \___/____/_/ /_/ 
 
-All-in-One macOS Package & Space Optimizer v2.1.4
+All-in-One macOS Package & Space Optimizer v2.2.0
 
 ✔ 🍺 Homebrew: Updating formulae & casks
 ✔ 📦 Homebrew: Upgrading packages
@@ -132,6 +132,8 @@ Maintenance summary
 | **🍎 Apple / macOS** | `softwareupdate`, `mas` | Optional macOS system updates (`-m`; may require administrator or volume-owner credentials) and Mac App Store app upgrades |
 | **🐳 Containers** | `docker`, `podman` | Removes dangling images when the daemon/machine is running; Docker also prunes build cache. Stopped containers and volumes are preserved. Use `--skip-containers` or `--skip-docker` to skip. |
 | **🧹 System & Developer** | Xcode, Wrangler, Trash | Clears Xcode `DerivedData`, Wrangler temp files, and `.DS_Store` files under `~/Projects` / `~/projects`; optionally clears `~/.cache` (opt-in via `--clean-xdg-cache`) and user Trash with `-t` |
+| **👻 macOS Hygiene** | LaunchAgents, symlinks, logs, QuickLook, Simulators | Unloads & moves orphaned `~/Library/LaunchAgents/*.plist` entries to Trash, removes broken symlinks (`~/.local/bin`, `~/Applications`, `~/Desktop`), prunes old crash/diagnostic logs, resets QuickLook cache, and deletes unavailable Xcode simulators |
+| **🧽 macOS Deep Clean (`--deep`)** | Orphaned app data, installers, APFS snapshots | Opt-in: moves reverse-DNS remnants of uninstalled apps and 30+ day old `.dmg`/`.pkg` installers in `~/Downloads` to Trash (recoverable), and thins purgeable Time Machine local snapshots |
 
 ---
 
@@ -152,6 +154,10 @@ fresh --macos
 # 🗑️ Include emptying macOS user Trash
 fresh --trash
 # or: fresh -t
+
+# 🧽 Deep macOS cleanup (moves orphaned app data & old installers to Trash, thins snapshots)
+fresh --deep
+# or: fresh --orphans
 
 # 🤖 Check hourly after login for internet access
 fresh --enable-autostart
@@ -176,6 +182,7 @@ fresh --skip-go
 fresh --skip-java
 fresh --skip-php
 fresh --skip-mas
+fresh --skip-macos-cleanup
 fresh --skip-cache
 fresh --skip-containers
 fresh --skip-docker
@@ -195,10 +202,11 @@ Persist default skip/cache preferences in `~/.config/fresh/config` (CLI flags ov
 
 ```ini
 # Supported keys (true or false): skip_brew, skip_node, skip_python,
-# skip_rust, skip_go, skip_java, skip_php, skip_mas, skip_cache,
-# skip_containers, skip_docker, clean_xdg_cache
+# skip_rust, skip_go, skip_java, skip_php, skip_mas, skip_macos_cleanup,
+# skip_cache, skip_containers, skip_docker, clean_xdg_cache, deep_clean
 skip_docker=true
 clean_xdg_cache=false
+deep_clean=false
 ```
 
 ---

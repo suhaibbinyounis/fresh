@@ -1,6 +1,6 @@
 #!/bin/zsh
 # ==============================================================================
-# fresh (v2.1.4) - Modern All-in-One Package Updater & Disk Space Optimizer
+# fresh (v2.2.0) - Modern All-in-One Package Updater & Disk Space Optimizer
 # Autodetects: Homebrew, NPM, PNPM, Yarn, Bun, Deno, Pip, Pipx, uv, Conda,
 #              Rustup, Cargo, Go, Composer, Mac App Store (mas), Docker, Podman
 # Optional: macOS System Software Updates (--macos / -m)
@@ -11,7 +11,7 @@ set -e
 setopt NULL_GLOB 2>/dev/null || true
 setopt PIPE_FAIL
 
-VERSION="2.1.4"
+VERSION="2.2.0"
 
 # --- Catppuccin Mocha Palette & Styling ---
 BOLD="\033[1m"
@@ -60,6 +60,7 @@ DISABLE_AUTOSTART=false
 DRY_RUN=false
 IGNORE_CONFIG=false
 CLEAN_XDG_CACHE=false
+DEEP_CLEAN=false
 
 SKIP_BREW=false
 SKIP_NODE=false
@@ -72,6 +73,7 @@ SKIP_DOCKER=false
 SKIP_JAVA=false
 SKIP_PHP=false
 SKIP_MAS=false
+SKIP_MACOS_CLEANUP=false
 TASK_FAILURES=0
 typeset -a FAILED_TASKS
 
@@ -102,7 +104,9 @@ apply_config_value() {
     skip_java) SKIP_JAVA="$value" ;;
     skip_php) SKIP_PHP="$value" ;;
     skip_mas) SKIP_MAS="$value" ;;
+    skip_macos_cleanup) SKIP_MACOS_CLEANUP="$value" ;;
     clean_xdg_cache) CLEAN_XDG_CACHE="$value" ;;
+    deep_clean) DEEP_CLEAN="$value" ;;
     *) echo -e "${C_YELLOW}Ignoring unknown config key: ${key}${NC}" ;;
   esac
 }
@@ -189,6 +193,14 @@ while [[ $# -gt 0 ]]; do
       SKIP_MAS=true
       shift
       ;;
+    --skip-macos-cleanup)
+      SKIP_MACOS_CLEANUP=true
+      shift
+      ;;
+    --deep|--orphans)
+      DEEP_CLEAN=true
+      shift
+      ;;
     --clean-xdg-cache)
       CLEAN_XDG_CACHE=true
       shift
@@ -233,6 +245,8 @@ while [[ $# -gt 0 ]]; do
       echo -e "  ${C_CYAN}--skip-java${NC}            Skip SDKMAN and Gradle cache maintenance"
       echo -e "  ${C_CYAN}--skip-php${NC}             Skip Composer maintenance"
       echo -e "  ${C_CYAN}--skip-mas${NC}             Skip Mac App Store upgrades"
+      echo -e "  ${C_CYAN}--skip-macos-cleanup${NC}   Skip macOS hygiene (orphan LaunchAgents, broken links, logs)"
+      echo -e "  ${C_CYAN}--deep, --orphans${NC}      Move uninstalled app remnants & old installers to Trash, thin snapshots"
       echo -e "  ${C_CYAN}--clean-xdg-cache${NC}      Also clear files directly under ~/.cache (opt-in)"
       echo -e "  ${C_CYAN}--no-clean-xdg-cache${NC}   Keep ~/.cache intact for this run"
       echo -e "  ${C_CYAN}-n, --dry-run${NC}          Show planned tasks without changing anything"
@@ -446,6 +460,191 @@ format_bytes() {
     printf "%.0f KB" $(( bytes / 1024.0 ))
   else
     printf "%d B" "$bytes"
+  fi
+}
+
+move_to_trash() {
+  local src="$1"
+  local trash_dir="$HOME/.Trash"
+  local base dest ts
+  [ -e "$src" ] || [ -L "$src" ] || return 0
+  mkdir -p "$trash_dir"
+  base="$(basename "$src")"
+  dest="$trash_dir/$base"
+  if [ -e "$dest" ] || [ -L "$dest" ]; then
+    ts="$(date +%Y%m%d-%H%M%S)-$$-$RANDOM"
+    dest="$trash_dir/${base}.${ts}"
+  fi
+  mv -- "$src" "$dest"
+}
+
+clean_orphaned_launchagents() {
+  local plist name exec_path user_domain count=0
+  local agent_dir="$HOME/Library/LaunchAgents"
+  [ -d "$agent_dir" ] || return 0
+  [ -x "/usr/libexec/PlistBuddy" ] || return 0
+  user_domain="gui/$(id -u)"
+
+  for plist in "$agent_dir"/*.plist(N); do
+    name="$(basename "$plist")"
+    case "$name" in
+      com.suhaib.fresh.plist|com.apple.*) continue ;;
+    esac
+    exec_path="$(/usr/libexec/PlistBuddy -c 'Print :Program' "$plist" 2>/dev/null || true)"
+    if [ -z "$exec_path" ]; then
+      exec_path="$(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments:0' "$plist" 2>/dev/null || true)"
+    fi
+    case "$exec_path" in
+      /bin/*|/sbin/*|/usr/bin/*|/usr/sbin/*|/System/*|/Volumes/*) continue ;;
+      /*) ;;
+      *) continue ;;
+    esac
+    if [ ! -e "$exec_path" ]; then
+      launchctl bootout "$user_domain" "$plist" 2>/dev/null || true
+      move_to_trash "$plist"
+      echo "Moved orphaned LaunchAgent to Trash: $name (missing target: $exec_path)"
+      count=$((count + 1))
+    fi
+  done
+  echo "Orphaned LaunchAgents cleaned: $count"
+}
+
+clean_broken_symlinks() {
+  local dir link target count=0
+  for dir in "$HOME/.local/bin" "$HOME/Applications" "$HOME/Desktop"; do
+    [ -d "$dir" ] || continue
+    for link in "$dir"/*(DN@); do
+      if [ ! -e "$link" ]; then
+        target="$(readlink "$link" 2>/dev/null || true)"
+        case "$target" in
+          /Volumes/*) continue ;;
+        esac
+        rm -f -- "$link"
+        echo "Removed broken symlink: $link -> $target"
+        count=$((count + 1))
+      fi
+    done
+  done
+  echo "Broken symlinks removed: $count"
+}
+
+clean_diagnostic_logs() {
+  local diag_dir="$HOME/Library/Logs/DiagnosticReports"
+  local logs_dir="$HOME/Library/Logs"
+  if [ -d "$diag_dir" ]; then
+    find "$diag_dir" -type f -mtime +14 -delete 2>/dev/null || true
+  fi
+  if [ -d "$logs_dir" ]; then
+    find "$logs_dir" -path "$LOG_DIR" -prune -o -type f -mtime +30 -delete 2>/dev/null || true
+  fi
+}
+
+clean_quicklook_and_simulators() {
+  local dev_dir
+  if command -v qlmanage >/dev/null 2>&1; then
+    qlmanage -r cache >/dev/null 2>&1 || true
+  fi
+  if command -v xcrun >/dev/null 2>&1; then
+    dev_dir="$(xcode-select -p 2>/dev/null || true)"
+    case "$dev_dir" in
+      *.app/Contents/Developer)
+        xcrun simctl delete unavailable
+        ;;
+    esac
+  fi
+}
+
+clean_orphaned_app_data() {
+  setopt LOCAL_OPTIONS EXTENDED_GLOB
+  [ -x "/usr/libexec/PlistBuddy" ] || return 0
+  typeset -A installed_ids
+  local app_root info_plist bid candidate_dir item base norm_id inst_id is_installed count=0
+
+  for app_root in "/Applications" "/System/Applications" "/System/Library/CoreServices" "$HOME/Applications"; do
+    [ -d "$app_root" ] || continue
+    while IFS= read -r info_plist; do
+      bid="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$info_plist" 2>/dev/null || true)"
+      [ -n "$bid" ] || continue
+      installed_ids["${bid:l}"]=1
+    done < <(find "$app_root" -maxdepth 5 \( -path "*.app/Contents/Info.plist" -o -path "*.appex/Contents/Info.plist" \) 2>/dev/null)
+  done
+
+  # Safety guard: abort if we could not enumerate installed apps (e.g., restricted sandbox).
+  if (( ${#installed_ids} < 5 )); then
+    echo "Skipping orphan app remnant scan: could not enumerate installed applications."
+    return 0
+  fi
+
+  for candidate_dir in \
+    "$HOME/Library/Caches" \
+    "$HOME/Library/Saved Application State" \
+    "$HOME/Library/HTTPStorages" \
+    "$HOME/Library/Preferences" \
+    "$HOME/Library/Application Support" \
+    "$HOME/Library/Containers"; do
+    [ -d "$candidate_dir" ] || continue
+    for item in "$candidate_dir"/*(N); do
+      base="$(basename "$item")"
+      norm_id="$base"
+      case "$candidate_dir" in
+        */"Saved Application State")
+          [[ "$base" == *.savedState ]] || continue
+          norm_id="${base%.savedState}"
+          ;;
+        */Preferences)
+          [[ "$base" == *.plist ]] || continue
+          norm_id="${base%.plist}"
+          ;;
+      esac
+      norm_id="${norm_id:l}"
+
+      # Only match reverse-DNS bundle IDs with at least 3 segments (e.g., com.vendor.app)
+      [[ "$norm_id" == (com|org|net|io|app|dev|co|me|uk|de|ch|in).[a-z0-9-]##.[a-z0-9_.-]## ]] || continue
+
+      case "$norm_id" in
+        com.apple.*|group.com.apple.*|com.suhaib.fresh*|org.macosforge.*|com.google.keystone*|com.microsoft.autoupdate*) continue ;;
+      esac
+
+      if [[ -n "${installed_ids[$norm_id]:-}" ]]; then
+        continue
+      fi
+
+      is_installed=false
+      for inst_id in "${(@k)installed_ids}"; do
+        if [[ "$norm_id" == "${inst_id}."* ]]; then
+          is_installed=true
+          break
+        fi
+      done
+      [ "$is_installed" = true ] && continue
+
+      move_to_trash "$item"
+      echo "Moved orphaned app remnant to Trash: $item"
+      count=$((count + 1))
+    done
+  done
+  echo "Orphaned app remnants moved to Trash: $count"
+}
+
+clean_old_installers() {
+  local dl_dir="$HOME/Downloads"
+  local file count=0
+  [ -d "$dl_dir" ] || return 0
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    move_to_trash "$file"
+    echo "Moved old installer to Trash: $file"
+    count=$((count + 1))
+  done < <(find "$dl_dir" -maxdepth 1 -type f \( -iname "*.dmg" -o -iname "*.pkg" \) -mtime +30 2>/dev/null)
+  echo "Old installers moved to Trash: $count"
+}
+
+thin_local_snapshots() {
+  command -v tmutil >/dev/null 2>&1 || return 0
+  if tmutil listlocalsnapshots / 2>/dev/null | grep -q 'com.apple.TimeMachine'; then
+    tmutil thinlocalsnapshots / 10000000000 4
+  else
+    echo "No local Time Machine snapshots found."
   fi
 }
 
@@ -925,6 +1124,26 @@ if [ "$SKIP_CACHE" = false ]; then
   SUMMARY_ROWS+=( "🧹 System Caches:$CACHE_STATUS" )
 fi
 
+# ==============================================================================
+# 12. macOS HYGIENE & DEEP CLEANUP
+# ==============================================================================
+if [ "$SKIP_MACOS_CLEANUP" = false ]; then
+  run_task "👻" "macOS: Removing orphaned LaunchAgents" clean_orphaned_launchagents
+  run_task "🔗" "macOS: Removing broken symlinks" clean_broken_symlinks
+  if [ "$SKIP_CACHE" = false ]; then
+    run_task "🧾" "macOS: Pruning old crash & diagnostic logs" clean_diagnostic_logs
+    run_task "🖼️" "macOS: Clearing QuickLook cache & unavailable simulators" clean_quicklook_and_simulators
+  fi
+  SUMMARY_ROWS+=( "👻 macOS Hygiene:Cleanup attempted" )
+fi
+
+if [ "$DEEP_CLEAN" = true ]; then
+  run_task "🧽" "macOS Deep: Moving orphaned app remnants to Trash" clean_orphaned_app_data
+  run_task "💿" "macOS Deep: Moving old Downloads installers (.dmg/.pkg) to Trash" clean_old_installers
+  run_task "⏳" "macOS Deep: Thinning purgeable Time Machine local snapshots" thin_local_snapshots
+  SUMMARY_ROWS+=( "🧽 macOS Deep Clean:Cleanup attempted" )
+fi
+
 if [ "$EMPTY_TRASH" = true ]; then
   run_task "🗑️" "System: Emptying visible and hidden items in user Trash" zsh -c '
     setopt NULL_GLOB
@@ -937,7 +1156,7 @@ if [ "$EMPTY_TRASH" = true ]; then
 fi
 
 # ==============================================================================
-# 12. SUMMARY & REPORTING
+# 13. SUMMARY & REPORTING
 # ==============================================================================
 END_BYTES=$(get_free_bytes)
 END_TIME=$(date +%s)
