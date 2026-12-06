@@ -1,6 +1,6 @@
 #!/bin/zsh
 # ==============================================================================
-# fresh (v2.1.2) - Modern All-in-One Package Updater & Disk Space Optimizer
+# fresh (v2.1.4) - Modern All-in-One Package Updater & Disk Space Optimizer
 # Autodetects: Homebrew, NPM, PNPM, Yarn, Bun, Deno, Pip, Pipx, uv, Conda,
 #              Rustup, Cargo, Go, Composer, Mac App Store (mas), Docker, Podman
 # Optional: macOS System Software Updates (--macos / -m)
@@ -11,7 +11,7 @@ set -e
 setopt NULL_GLOB 2>/dev/null || true
 setopt PIPE_FAIL
 
-VERSION="2.1.2"
+VERSION="2.1.4"
 
 # --- Catppuccin Mocha Palette & Styling ---
 BOLD="\033[1m"
@@ -28,6 +28,23 @@ C_PEACH="\033[38;2;250;179;135m"
 C_RED="\033[38;2;243;139;168m"
 C_MAUVE="\033[38;2;203;166;247m"
 
+INTERACTIVE=false
+if [[ -t 1 ]]; then
+  INTERACTIVE=true
+else
+  BOLD=""
+  DIM=""
+  NC=""
+  C_TEXT=""
+  C_BLUE=""
+  C_CYAN=""
+  C_GREEN=""
+  C_YELLOW=""
+  C_PEACH=""
+  C_RED=""
+  C_MAUVE=""
+fi
+
 umask 077
 LOG_DIR="$HOME/Library/Logs/fresh"
 LOG_FILE="$LOG_DIR/fresh.log"
@@ -41,6 +58,8 @@ IS_AUTOSTART=false
 ENABLE_AUTOSTART=false
 DISABLE_AUTOSTART=false
 DRY_RUN=false
+IGNORE_CONFIG=false
+CLEAN_XDG_CACHE=false
 
 SKIP_BREW=false
 SKIP_NODE=false
@@ -49,8 +68,55 @@ SKIP_RUST=false
 SKIP_GO=false
 SKIP_CACHE=false
 SKIP_CONTAINERS=false
+SKIP_DOCKER=false
+SKIP_JAVA=false
+SKIP_PHP=false
+SKIP_MAS=false
 TASK_FAILURES=0
 typeset -a FAILED_TASKS
+
+CONFIG_FILE="$HOME/.config/fresh/config"
+for arg in "$@"; do
+  if [ "$arg" = "--ignore-config" ]; then
+    IGNORE_CONFIG=true
+    break
+  fi
+done
+
+apply_config_value() {
+  local key="$1"
+  local value="$2"
+  case "$value" in
+    true|false) ;;
+    *) echo -e "${C_YELLOW}Ignoring invalid config value for ${key}: ${value}${NC}"; return 0 ;;
+  esac
+  case "$key" in
+    skip_brew) SKIP_BREW="$value" ;;
+    skip_node) SKIP_NODE="$value" ;;
+    skip_python) SKIP_PYTHON="$value" ;;
+    skip_rust) SKIP_RUST="$value" ;;
+    skip_go) SKIP_GO="$value" ;;
+    skip_cache) SKIP_CACHE="$value" ;;
+    skip_containers) SKIP_CONTAINERS="$value" ;;
+    skip_docker) SKIP_DOCKER="$value" ;;
+    skip_java) SKIP_JAVA="$value" ;;
+    skip_php) SKIP_PHP="$value" ;;
+    skip_mas) SKIP_MAS="$value" ;;
+    clean_xdg_cache) CLEAN_XDG_CACHE="$value" ;;
+    *) echo -e "${C_YELLOW}Ignoring unknown config key: ${key}${NC}" ;;
+  esac
+}
+
+if [ "$IGNORE_CONFIG" = false ] && [ -f "$CONFIG_FILE" ]; then
+  while IFS='=' read -r key value || [ -n "$key$value" ]; do
+    key="${key%%#*}"
+    value="${value%%#*}"
+    key="${key//[[:space:]]/}"
+    value="${value//[[:space:]]/}"
+    [[ -z "$key" ]] && continue
+    apply_config_value "$key" "$value"
+  done < "$CONFIG_FILE"
+fi
 
 # Parse Command-Line Arguments
 while [[ $# -gt 0 ]]; do
@@ -107,8 +173,39 @@ while [[ $# -gt 0 ]]; do
       SKIP_CONTAINERS=true
       shift
       ;;
-    --dry-run)
+    --skip-docker)
+      SKIP_DOCKER=true
+      shift
+      ;;
+    --skip-java)
+      SKIP_JAVA=true
+      shift
+      ;;
+    --skip-php)
+      SKIP_PHP=true
+      shift
+      ;;
+    --skip-mas)
+      SKIP_MAS=true
+      shift
+      ;;
+    --clean-xdg-cache)
+      CLEAN_XDG_CACHE=true
+      shift
+      ;;
+    --no-clean-xdg-cache)
+      CLEAN_XDG_CACHE=false
+      shift
+      ;;
+    -n|--dry-run)
       DRY_RUN=true
+      shift
+      ;;
+    -V|--version)
+      echo "$VERSION"
+      exit 0
+      ;;
+    --ignore-config)
       shift
       ;;
     --no-notify)
@@ -132,7 +229,15 @@ while [[ $# -gt 0 ]]; do
       echo -e "  ${C_CYAN}--skip-go${NC}              Skip Go build & module caches"
       echo -e "  ${C_CYAN}--skip-cache${NC}           Skip all cache cleanup (Trash is controlled separately)"
       echo -e "  ${C_CYAN}--skip-containers${NC}      Skip Docker and Podman cleanup"
-      echo -e "  ${C_CYAN}--dry-run${NC}              Show planned tasks without changing anything"
+      echo -e "  ${C_CYAN}--skip-docker${NC}          Skip Docker cleanup only"
+      echo -e "  ${C_CYAN}--skip-java${NC}            Skip SDKMAN and Gradle cache maintenance"
+      echo -e "  ${C_CYAN}--skip-php${NC}             Skip Composer maintenance"
+      echo -e "  ${C_CYAN}--skip-mas${NC}             Skip Mac App Store upgrades"
+      echo -e "  ${C_CYAN}--clean-xdg-cache${NC}      Also clear files directly under ~/.cache (opt-in)"
+      echo -e "  ${C_CYAN}--no-clean-xdg-cache${NC}   Keep ~/.cache intact for this run"
+      echo -e "  ${C_CYAN}-n, --dry-run${NC}          Show planned tasks without changing anything"
+      echo -e "  ${C_CYAN}-V, --version${NC}          Show version"
+      echo -e "  ${C_CYAN}--ignore-config${NC}        Ignore ~/.config/fresh/config for this run"
       echo -e "  ${C_CYAN}--no-notify${NC}            Disable macOS desktop notification"
       echo -e "  ${C_CYAN}-h, --help${NC}             Show this help message"
       exit 0
@@ -179,7 +284,15 @@ if [ "$ENABLE_AUTOSTART" = true ]; then
   xml_escape() {
     printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g' -e "s/'/\&apos;/g"
   }
+  LAUNCHD_PATH="$PATH"
+  for extra_dir in "$HOME/.local/bin" "/opt/homebrew/bin" "/opt/homebrew/sbin" "/usr/local/bin" "/usr/bin" "/bin" "/usr/sbin" "/sbin"; do
+    case ":$LAUNCHD_PATH:" in
+      *":$extra_dir:"*) ;;
+      *) LAUNCHD_PATH="${LAUNCHD_PATH:+$LAUNCHD_PATH:}$extra_dir" ;;
+    esac
+  done
   FRESH_BIN_XML="$(xml_escape "$FRESH_BIN")"
+  LAUNCHD_PATH_XML="$(xml_escape "$LAUNCHD_PATH")"
   LOG_OUT_XML="$(xml_escape "$LOG_DIR/autostart-output.log")"
   LOG_ERR_XML="$(xml_escape "$LOG_DIR/autostart-error.log")"
   cat > "$PLIST_FILE" << EOF
@@ -194,6 +307,11 @@ if [ "$ENABLE_AUTOSTART" = true ]; then
         <string>${FRESH_BIN_XML}</string>
         <string>--autostart</string>
     </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>${LAUNCHD_PATH_XML}</string>
+    </dict>
     <key>RunAtLoad</key>
     <false/>
     <key>StartInterval</key>
@@ -233,20 +351,80 @@ if [ "$DISABLE_AUTOSTART" = true ]; then
   exit 0
 fi
 
-if [ "$DRY_RUN" = false ]; then
-  mkdir -p "$LOG_DIR"
-  : > "$LOG_FILE"
-fi
+LOCK_DIR="$HOME/Library/Application Support/fresh/maintenance.lock"
+LOCK_HELD=false
+CURRENT_TASK_PID=""
 
-# Cleanup on exit or Ctrl+C
+release_lock() {
+  if [ "$LOCK_HELD" = true ] && [ -f "$LOCK_DIR/pid" ]; then
+    local lock_pid
+    lock_pid="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
+    if [ "$lock_pid" = "$$" ]; then
+      rm -f "$LOCK_DIR/pid"
+      rmdir "$LOCK_DIR" 2>/dev/null || true
+    fi
+  fi
+  LOCK_HELD=false
+}
+
+cleanup_on_exit() {
+  local exit_status="$1"
+  if [ "$INTERACTIVE" = true ]; then
+    printf "\e[?25h"
+  fi
+  release_lock
+  return "$exit_status"
+}
+
 cleanup_on_interrupt() {
   local exit_status="$1"
-  printf "\e[?25h" # Restore cursor
+  if [ -n "$CURRENT_TASK_PID" ]; then
+    if command -v pkill >/dev/null 2>&1; then
+      pkill -TERM -P "$CURRENT_TASK_PID" 2>/dev/null || true
+    fi
+    kill -TERM "$CURRENT_TASK_PID" 2>/dev/null || true
+    wait "$CURRENT_TASK_PID" 2>/dev/null || true
+    CURRENT_TASK_PID=""
+  fi
+  if [ "$INTERACTIVE" = true ]; then
+    printf "\e[?25h"
+  fi
   echo -e "\n\n${C_RED}✖ Interrupted by user.${NC}"
   exit "$exit_status"
 }
-trap 'cleanup_on_interrupt 130' SIGINT
-trap 'cleanup_on_interrupt 143' SIGTERM
+
+trap 'cleanup_on_exit $?' EXIT
+trap 'cleanup_on_interrupt 130' INT
+trap 'cleanup_on_interrupt 143' TERM
+
+# Prevent concurrent maintenance runs from modifying shared package state.
+if [ "$DRY_RUN" = false ]; then
+  mkdir -p "${LOCK_DIR:h}"
+  if mkdir "$LOCK_DIR" 2>/dev/null; then
+    printf '%s\n' "$$" > "$LOCK_DIR/pid"
+    LOCK_HELD=true
+  else
+    # Allow a new owner a moment to write its PID after creating the lock directory.
+    for attempt in {1..5}; do
+      [ -f "$LOCK_DIR/pid" ] && break
+      sleep 0.1
+    done
+    lock_pid="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
+    if [[ "$lock_pid" == <-> ]] && kill -0 "$lock_pid" 2>/dev/null; then
+      echo -e "${C_YELLOW}ℹ${NC} Another fresh maintenance run is active (PID ${lock_pid}); skipping this run."
+      exit 0
+    fi
+    rm -f "$LOCK_DIR/pid"
+    if ! rmdir "$LOCK_DIR" 2>/dev/null || ! mkdir "$LOCK_DIR" 2>/dev/null; then
+      echo -e "${C_YELLOW}ℹ${NC} Could not acquire the fresh maintenance lock; skipping this run."
+      exit 0
+    fi
+    printf '%s\n' "$$" > "$LOCK_DIR/pid"
+    LOCK_HELD=true
+  fi
+  mkdir -m 700 -p "$LOG_DIR"
+  chmod 700 "$LOG_DIR"
+fi
 
 # --- Helper Functions ---
 get_free_bytes() {
@@ -270,6 +448,62 @@ format_bytes() {
     printf "%d B" "$bytes"
   fi
 }
+
+pip3_is_externally_managed() {
+  local pip_path shebang rest python_path
+  pip_path="$(command -v pip3 2>/dev/null || true)"
+  shebang=""
+  if [ -n "$pip_path" ] && [ -f "$pip_path" ]; then
+    shebang="$(head -n 1 "$pip_path" 2>/dev/null || true)"
+  fi
+
+  python_path=""
+  if [[ "$shebang" == '#!'* ]]; then
+    rest="${shebang#\#!}"
+    rest="${rest#"${rest%%[![:space:]]*}"}"
+    case "$rest" in
+      /usr/bin/env[[:space:]]*)
+        rest="${rest#/usr/bin/env}"
+        rest="${rest#"${rest%%[![:space:]]*}"}"
+        if [[ "$rest" == -S[[:space:]]* ]]; then
+          rest="${rest#-S}"
+          rest="${rest#"${rest%%[![:space:]]*}"}"
+        fi
+        python_path="${rest%%[[:space:]]*}"
+        python_path="$(command -v "$python_path" 2>/dev/null || true)"
+        ;;
+      /*)
+        if [ -x "$rest" ]; then
+          python_path="$rest"
+        else
+          python_path="${rest%%[[:space:]]*}"
+        fi
+        ;;
+    esac
+  fi
+  if [ -z "$python_path" ] || [ ! -x "$python_path" ]; then
+    python_path="$(command -v python3 2>/dev/null || true)"
+  fi
+  [ -n "$python_path" ] || return 1
+
+  "$python_path" -c 'import pathlib, sys, sysconfig; marker = pathlib.Path(sysconfig.get_path("stdlib")) / "EXTERNALLY-MANAGED"; raise SystemExit(0 if sys.prefix == sys.base_prefix and marker.is_file() else 1)' >/dev/null 2>&1
+}
+
+upgrade_outdated_pip_packages() {
+  local -a outdated_pkgs
+  local pkg failed=0
+  outdated_pkgs=( ${(f)"$(pip3 list --outdated --format=json | python3 -c 'import json,sys; [print(item["name"]) for item in json.load(sys.stdin)]')"} )
+  (( ${#outdated_pkgs} == 0 )) && return 0
+  for pkg in "${outdated_pkgs[@]}"; do
+    [ -n "$pkg" ] || continue
+    if ! pip3 install --upgrade --quiet "$pkg"; then
+      failed=1
+    fi
+  done
+  return "$failed"
+}
+
+PIP_EXTERNALLY_MANAGED=false
 
 run_task() {
   local icon="$1"
@@ -302,13 +536,18 @@ run_task() {
     # Run in background and pipe output to the per-user log file.
     "$@" >> "$LOG_FILE" 2>&1 &
     local pid=$!
+    CURRENT_TASK_PID="$pid"
 
     local frames=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
     local i=1
-    printf "\e[?25l" # Hide cursor
+    if [ "$INTERACTIVE" = true ]; then
+      printf "\e[?25l" # Hide cursor
+    fi
 
     while kill -0 "$pid" 2>/dev/null; do
-      printf "\r${C_BLUE}%s${NC} ${icon} %s\033[K" "${frames[$i]}" "$label"
+      if [ "$INTERACTIVE" = true ]; then
+        printf "\r${C_BLUE}%s${NC} ${icon} %s\033[K" "${frames[$i]}" "$label"
+      fi
       i=$(( (i % 10) + 1 ))
       sleep 0.08
     done
@@ -319,7 +558,10 @@ run_task() {
       exit_code=$?
     fi
 
-    printf "\e[?25h" # Show cursor
+    CURRENT_TASK_PID=""
+    if [ "$INTERACTIVE" = true ]; then
+      printf "\e[?25h" # Show cursor
+    fi
   fi
 
   if [ $exit_code -eq 0 ]; then
@@ -332,8 +574,32 @@ run_task() {
   return 0
 }
 
-# --- Autostart Guard: Wait for Internet & Rate Limit ---
+# --- Autostart Guard: Rate Limit, Battery & Internet ---
 if [ "$IS_AUTOSTART" = true ]; then
+  # 1. Cooldown Guard: Skip immediately if a run completed within the last 3 hours
+  LAST_RUN_FILE="$HOME/.local/share/fresh/last_run"
+  mkdir -p "$HOME/.local/share/fresh"
+  if [ -f "$LAST_RUN_FILE" ]; then
+    last_time=$(stat -f %m "$LAST_RUN_FILE" 2>/dev/null || stat -c %Y "$LAST_RUN_FILE" 2>/dev/null || echo 0)
+    now=$(date +%s)
+    diff=$(( now - last_time ))
+    if [ "$diff" -lt 10800 ]; then
+      echo "fresh [autostart]: Already ran $(( diff / 60 )) minutes ago. Skipping." >> "$LOG_DIR/autostart-events.log"
+      exit 0
+    fi
+  fi
+
+  # 2. Battery Guard: Do not run automated maintenance if battery is low (< 25%)
+  batt_info=$(pmset -g batt 2>/dev/null || true)
+  if [[ "$batt_info" == *"Battery Power"* ]]; then
+    batt_pct=$(echo "$batt_info" | grep -o "[0-9]\{1,3\}%" | tr -d "%" | head -n1 || true)
+    if [[ -n "$batt_pct" && "$batt_pct" -lt 25 ]]; then
+      echo "fresh [autostart]: Battery is low (${batt_pct}%). Skipping maintenance to preserve battery." >> "$LOG_DIR/autostart-events.log"
+      exit 0
+    fi
+  fi
+
+  # 3. Network Guard: Wait up to ~60s for connectivity before skipping
   connected=false
   deadline=$(( $(date +%s) + 60 ))
   while (( $(date +%s) <= deadline )); do
@@ -348,31 +614,11 @@ if [ "$IS_AUTOSTART" = true ]; then
     echo "fresh [autostart]: No internet connection detected after about 60s. Will retry at the next hourly check." >> "$LOG_DIR/autostart-events.log"
     exit 0
   fi
+fi
 
-  # 2. Battery Guard: Do not run automated maintenance if battery is low (< 25%)
-  batt_info=$(pmset -g batt 2>/dev/null || true)
-  if [[ "$batt_info" == *"Battery Power"* ]]; then
-    batt_pct=$(echo "$batt_info" | grep -o "[0-9]\{1,3\}%" | tr -d "%" | head -n1 || true)
-    if [[ -n "$batt_pct" && "$batt_pct" -lt 25 ]]; then
-      echo "fresh [autostart]: Battery is low (${batt_pct}%). Skipping maintenance to preserve battery." >> "$LOG_DIR/autostart-events.log"
-      exit 0
-    fi
-  fi
-
-  LAST_RUN_FILE="$HOME/.local/share/fresh/last_run"
-  mkdir -p "$HOME/.local/share/fresh"
-  if [ -f "$LAST_RUN_FILE" ]; then
-    last_time=$(stat -f %m "$LAST_RUN_FILE" 2>/dev/null || stat -c %Y "$LAST_RUN_FILE" 2>/dev/null || echo 0)
-    now=$(date +%s)
-    diff=$(( now - last_time ))
-    if [ "$diff" -lt 10800 ]; then
-      echo "fresh [autostart]: Already ran $(( diff / 60 )) minutes ago. Skipping." >> "$LOG_DIR/autostart-events.log"
-      exit 0
-    fi
-  fi
-  if [ "$DRY_RUN" = false ]; then
-    touch "$LAST_RUN_FILE"
-  fi
+if [ "$DRY_RUN" = false ]; then
+  : > "$LOG_FILE"
+  chmod 600 "$LOG_FILE"
 fi
 
 # --- Banner ---
@@ -385,6 +631,11 @@ cat << 'EOF'
 /_/ /_/   \___/____/_/ /_/ 
 EOF
 echo -e "${NC}${BOLD}All-in-One macOS Package & Space Optimizer${NC} ${DIM}v${VERSION}${NC}\n"
+
+if [ "$SKIP_PYTHON" = false ] && command -v pip3 >/dev/null 2>&1 && pip3_is_externally_managed; then
+  PIP_EXTERNALLY_MANAGED=true
+  echo -e "${C_YELLOW}ℹ${NC} Python: pip environment is externally managed; skipping pip installs per PEP 668."
+fi
 
 START_BYTES=$(get_free_bytes)
 START_TIME=$(date +%s)
@@ -399,7 +650,7 @@ if [ "$UPDATE_MACOS" = true ]; then
   SUMMARY_ROWS+=( "🍏 macOS System:Update attempted" )
 fi
 
-if command -v mas >/dev/null 2>&1; then
+if [ "$SKIP_MAS" = false ] && command -v mas >/dev/null 2>&1; then
   run_task "🍎" "App Store: Upgrading Mac App Store apps (mas)" mas upgrade
   SUMMARY_ROWS+=( "🍎 Mac App Store:Upgrade attempted" )
 fi
@@ -433,10 +684,6 @@ fi
 # ==============================================================================
 CA_TASKS=false
 if [ "$SKIP_BREW" = false ] && command -v brew >/dev/null 2>&1; then
-  if brew list --formula ca-certificates >/dev/null 2>&1; then
-    run_task "🔒" "Security: Updating Homebrew CA certificate bundle" brew upgrade ca-certificates --quiet
-    CA_TASKS=true
-  fi
   if brew list --formula openssl@4 >/dev/null 2>&1 || brew list --formula openssl@3 >/dev/null 2>&1; then
     run_task "🔒" "Security: Rehashing installed Homebrew OpenSSL certificates" zsh -c '
       set -e
@@ -454,7 +701,7 @@ if [ "$SKIP_BREW" = false ] && command -v brew >/dev/null 2>&1; then
   fi
 fi
 
-if [ "$SKIP_PYTHON" = false ] && command -v pip3 >/dev/null 2>&1; then
+if [ "$SKIP_PYTHON" = false ] && [ "$PIP_EXTERNALLY_MANAGED" = false ] && command -v pip3 >/dev/null 2>&1; then
   run_task "🔒" "Security: Updating Python certifi bundle" pip3 install --upgrade certifi --quiet
   CA_TASKS=true
 fi
@@ -488,17 +735,22 @@ if [ "$SKIP_NODE" = false ]; then
 
   # Yarn
   if command -v yarn >/dev/null 2>&1; then
+    YARN_RAN=false
     YARN_VERSION="$(yarn --version 2>/dev/null || true)"
     YARN_MAJOR="${YARN_VERSION%%.*}"
     if [[ "$YARN_MAJOR" == 1 ]]; then
       run_task "🧶" "Yarn Classic: Updating global packages" yarn global upgrade
+      YARN_RAN=true
     else
       echo -e "${C_YELLOW}ℹ${NC} Yarn ${YARN_VERSION:-version unknown}: global package upgrades are not supported by this command."
     fi
     if [ "$SKIP_CACHE" = false ]; then
       run_task "🧶" "Yarn: Cleaning package cache" yarn cache clean
+      YARN_RAN=true
     fi
-    SUMMARY_ROWS+=( "🧶 Yarn:Maintenance attempted" )
+    if [ "$YARN_RAN" = true ]; then
+      SUMMARY_ROWS+=( "🧶 Yarn:Maintenance attempted" )
+    fi
   fi
 
   # Bun
@@ -523,21 +775,19 @@ fi
 if [ "$SKIP_PYTHON" = false ]; then
   # Pip
   if command -v pip3 >/dev/null 2>&1; then
-    run_task "🐍" "Python: Upgrading pip" pip3 install --upgrade pip --quiet
-    run_task "🐍" "Python: Upgrading outdated packages in the active pip environment" zsh -c '
-      set -e
-      setopt pipefail
-      outdated="$(pip3 list --outdated --format=freeze | cut -d= -f1)"
-      if [ -n "$outdated" ]; then
-        printf "%s\n" "$outdated" | while IFS= read -r package; do
-          [ -n "$package" ] && pip3 install --upgrade --quiet "$package"
-        done
-      fi
-    '
+    PIP_RAN=false
+    if [ "$PIP_EXTERNALLY_MANAGED" = false ]; then
+      run_task "🐍" "Python: Upgrading pip" pip3 install --upgrade pip --quiet
+      run_task "🐍" "Python: Upgrading outdated packages in the active pip environment" upgrade_outdated_pip_packages
+      PIP_RAN=true
+    fi
     if [ "$SKIP_CACHE" = false ]; then
       run_task "🗑️" "Python: Purging pip wheel cache" pip3 cache purge
+      PIP_RAN=true
     fi
-    SUMMARY_ROWS+=( "🐍 Python / Pip:Maintenance attempted" )
+    if [ "$PIP_RAN" = true ]; then
+      SUMMARY_ROWS+=( "🐍 Python / Pip:Maintenance attempted" )
+    fi
   fi
 
   # Pipx
@@ -598,27 +848,28 @@ fi
 # ==============================================================================
 # 8. JAVA & JVM ECOSYSTEM (Autodetected)
 # ==============================================================================
-if [ -d "$HOME/.sdkman" ]; then
+if [ "$SKIP_JAVA" = false ] && [ -d "$HOME/.sdkman" ]; then
   if [ -s "$HOME/.sdkman/bin/sdkman-init.sh" ]; then
-    run_task "☕" "SDKMAN: Updating SDKMAN" zsh -c 'export SDKMAN_DIR="$HOME/.sdkman"; source "$HOME/.sdkman/bin/sdkman-init.sh"; sdk selfupdate force'
-    run_task "☕" "SDKMAN: Upgrading installed candidates" zsh -c 'export SDKMAN_DIR="$HOME/.sdkman"; source "$HOME/.sdkman/bin/sdkman-init.sh"; sdk upgrade'
+    run_task "☕" "SDKMAN: Updating SDKMAN" zsh -c 'export SDKMAN_DIR="$HOME/.sdkman"; source "$HOME/.sdkman/bin/sdkman-init.sh"; sdkman_auto_answer=true; sdk selfupdate force </dev/null'
+    run_task "☕" "SDKMAN: Upgrading installed candidates" zsh -c 'export SDKMAN_DIR="$HOME/.sdkman"; source "$HOME/.sdkman/bin/sdkman-init.sh"; sdkman_auto_answer=true; sdk upgrade </dev/null'
     SUMMARY_ROWS+=( "☕ Java / SDKMAN:Maintenance attempted" )
   fi
 fi
 
-if [ "$SKIP_CACHE" = false ] && [ -d "$HOME/.gradle/caches" ]; then
+if [ "$SKIP_JAVA" = false ] && [ "$SKIP_CACHE" = false ] && [ -d "$HOME/.gradle/caches" ]; then
   run_task "🐘" "Gradle: Purging transforms and journal caches" zsh -c '
     setopt NULL_GLOB
     for item in "$HOME"/.gradle/caches/transforms-*(N) "$HOME"/.gradle/caches/journal-*(N); do
       rm -rf -- "$item"
     done
   '
+  SUMMARY_ROWS+=( "🐘 Gradle:Cache cleanup attempted" )
 fi
 
 # ==============================================================================
 # 9. PHP & COMPOSER (Autodetected)
 # ==============================================================================
-if command -v composer >/dev/null 2>&1; then
+if [ "$SKIP_PHP" = false ] && command -v composer >/dev/null 2>&1; then
   run_task "🐘" "Composer: Updating global packages" composer global update --quiet
   if [ "$SKIP_CACHE" = false ]; then
     run_task "🐘" "Composer: Clearing package cache" composer clear-cache --quiet
@@ -630,7 +881,7 @@ fi
 # 10. CONTAINERS (Docker / Podman)
 # ==============================================================================
 if [ "$SKIP_CONTAINERS" = false ] && [ "$SKIP_CACHE" = false ]; then
-  if command -v docker >/dev/null 2>&1; then
+  if [ "$SKIP_DOCKER" = false ] && command -v docker >/dev/null 2>&1; then
     if docker info >/dev/null 2>&1; then
       run_task "🐳" "Docker: Pruning dangling images" docker image prune -f
       run_task "🐳" "Docker: Pruning build cache" docker builder prune -f
@@ -639,8 +890,10 @@ if [ "$SKIP_CONTAINERS" = false ] && [ "$SKIP_CACHE" = false ]; then
   fi
 
   if command -v podman >/dev/null 2>&1; then
-    run_task "🦭" "Podman: Pruning dangling images" podman image prune -f
-    SUMMARY_ROWS+=( "🦭 Podman:Dangling image cleanup attempted" )
+    if podman info >/dev/null 2>&1; then
+      run_task "🦭" "Podman: Pruning dangling images" podman image prune -f
+      SUMMARY_ROWS+=( "🦭 Podman:Dangling image cleanup attempted" )
+    fi
   fi
 fi
 
@@ -650,16 +903,24 @@ fi
 if [ "$SKIP_CACHE" = false ]; then
   run_task "🧹" "System: Clearing developer & app caches" zsh -c '
     setopt NULL_GLOB
-    for item in "$HOME"/.cache/*(DN) "$HOME"/Library/Developer/Xcode/DerivedData/*(DN); do
+    if [ "$1" = true ]; then
+      for item in "$HOME"/.cache/*(DN); do
+        rm -rf -- "$item"
+      done
+    fi
+    for item in "$HOME"/Library/Developer/Xcode/DerivedData/*(DN); do
       rm -rf -- "$item"
     done
     if [ -d "$HOME/.wrangler/tmp" ]; then
       rm -rf -- "$HOME/.wrangler/tmp"
     fi
-    if [ -d "$HOME/projects" ]; then
-      find "$HOME/projects" -name ".DS_Store" -depth -delete
-    fi
-  '
+    for proj_dir in "$HOME/Projects" "$HOME/projects"; do
+      if [ -d "$proj_dir" ]; then
+        find "$proj_dir" -name ".DS_Store" -depth -delete
+        [ "$HOME/Projects" -ef "$HOME/projects" ] && break
+      fi
+    done
+  ' _ "$CLEAN_XDG_CACHE"
   CACHE_STATUS="Cleanup attempted"
   SUMMARY_ROWS+=( "🧹 System Caches:$CACHE_STATUS" )
 fi
@@ -672,6 +933,7 @@ if [ "$EMPTY_TRASH" = true ]; then
       rm -rf -- "${items[@]}"
     fi
   '
+  SUMMARY_ROWS+=( "🗑️ User Trash:Empty attempted" )
 fi
 
 # ==============================================================================
@@ -705,18 +967,18 @@ fi
 
 DURATION_FORMATTED="${DURATION}s"
 
-# Render Gorgeous Summary Card
-echo -e "\n${C_MAUVE}╭────────────────────────────────────────────────────────╮${NC}"
+# Render a compact summary without fixed-width box characters; terminal emoji
+# width varies, so fixed padding cannot align consistently across terminals.
+echo -e "\n${BOLD}${C_MAUVE}Maintenance summary${NC}"
 if [ "$DRY_RUN" = true ]; then
-  echo -e "${C_MAUVE}│${NC}  ${BOLD}${C_YELLOW}◌  Dry Run Complete${NC}                                 ${C_MAUVE}│${NC}"
+  echo -e "  ${BOLD}${C_YELLOW}◌ Dry run complete${NC}"
 elif (( TASK_FAILURES > 0 )); then
-  echo -e "${C_MAUVE}│${NC}  ${BOLD}${C_YELLOW}⚠  Maintenance Finished with Failures${NC}              ${C_MAUVE}│${NC}"
+  echo -e "  ${BOLD}${C_YELLOW}⚠ Maintenance finished with failures${NC}"
 else
-  echo -e "${C_MAUVE}│${NC}  ${BOLD}${C_GREEN}✨  Maintenance Complete!${NC}                            ${C_MAUVE}│${NC}"
+  echo -e "  ${BOLD}${C_GREEN}✨ Maintenance complete${NC}"
 fi
-echo -e "${C_MAUVE}├────────────────────────────────────────────────────────┤${NC}"
-printf "${C_MAUVE}│${NC}  %-18s ${BOLD}%-33s${NC} ${C_MAUVE}│${NC}\n" "⏱  Time Elapsed:" "$DURATION_FORMATTED"
-printf "${C_MAUVE}│${NC}  %-18s %-42b ${C_MAUVE}│${NC}\n" "💾 Free-space change:" "$SPACE_DISPLAY"
+printf "  ⏱ Time elapsed: %s\n" "$DURATION_FORMATTED"
+printf "  💾 Free-space change: %b\n" "$SPACE_DISPLAY"
 
 for row in "${SUMMARY_ROWS[@]}"; do
   key="${row%%:*}"
@@ -724,10 +986,9 @@ for row in "${SUMMARY_ROWS[@]}"; do
   if [ "$DRY_RUN" = true ]; then
     val="Planned"
   fi
-  printf "${C_MAUVE}│${NC}  %-18s %-33s ${C_MAUVE}│${NC}\n" "$key" "$val"
+  printf "  %s: %s\n" "$key" "$val"
 done
-
-echo -e "${C_MAUVE}╰────────────────────────────────────────────────────────╯${NC}\n"
+echo
 
 if (( TASK_FAILURES > 0 )); then
   echo -e "${C_RED}Failed tasks:${NC}"

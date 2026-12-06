@@ -29,7 +29,7 @@ All-in-One macOS Package & Space Optimizer
 ## ✨ Highlights
 
 - 🚀 **Tool Detection:** Detects supported tools in your current `PATH` and runs their documented update or cache-cleaning actions.
-- 🔒 **TLS Maintenance:** Updates an installed Homebrew CA bundle, rehashes available Homebrew OpenSSL certificate directories, and updates `certifi` through the active `pip3`.
+- 🔒 **TLS Maintenance:** Updates Homebrew CA certificates during `brew upgrade`, rehashes available Homebrew OpenSSL certificate directories, and updates `certifi` through the active `pip3`.
 - 🔋 **Background Scheduling:** The optional LaunchAgent uses macOS background scheduling and low-priority I/O. macOS chooses CPU core placement; E-core use is possible but not guaranteed. Automated runs skip when battery is below 25%.
 - 🤖 **Scheduled Startup Maintenance:** The LaunchAgent is loaded at login and checks hourly; the first maintenance check occurs within an hour. If internet is unavailable, it retries on the next hourly check. Maintenance runs are separated by a 3-hour cooldown.
 - 🎨 **Terminal UI:** Animated spinners run in an interactive terminal. Background runs write task output to `~/Library/Logs/fresh/`.
@@ -83,34 +83,34 @@ For zsh, put this in `~/.zprofile` so login shells also receive it.
  / __/ /  /  __(__  ) / / /
 /_/ /_/   \___/____/_/ /_/ 
 
-All-in-One macOS Package & Space Optimizer v2.1.2
+All-in-One macOS Package & Space Optimizer v2.1.4
 
-✔ 🍺 Homebrew: Formulae & casks up to date
-✔ 📦 Homebrew: Packages upgraded
-✔ 🧹 Homebrew: Orphaned dependencies removed
-✔ 💾 Homebrew: Old bottles and caches purged
-✔ 🔒 Security: Available CA bundles maintained
-✔ ⚡ NPM: Package manager and global packages updated
-✔ 🗄️ NPM: Cache purged
-✔ 🐍 Python: Pip and packages upgraded
-✔ 🗑️ Python: Pip wheel cache purged
-✔ 🦀 Rust: Toolchains updated via rustup
-✔ 🐹 Go: Module and build caches cleared
-✔ 🧹 System: Xcode & developer caches cleared
+✔ 🍺 Homebrew: Updating formulae & casks
+✔ 📦 Homebrew: Upgrading packages
+✔ 🧹 Homebrew: Removing orphaned dependencies
+✔ 💾 Homebrew: Purging old bottles & caches
+✔ 🔒 Security: Rehashing installed Homebrew OpenSSL certificates
+✔ ⚡ NPM: Updating package manager
+✔ ⚡ NPM: Updating global packages
+✔ 🗄️ NPM: Cleaning global cache
+✔ 🐍 Python: Upgrading pip
+✔ 🐍 Python: Upgrading outdated packages in the active pip environment
+✔ 🗑️ Python: Purging pip wheel cache
+✔ 🦀 Rust: Updating toolchains via rustup
+✔ 🐹 Go: Cleaning module, build & test caches
+✔ 🧹 System: Clearing developer & app caches
 
-╭────────────────────────────────────────────────────────╮
-│  ✨  Maintenance Complete!                            │
-├────────────────────────────────────────────────────────┤
-│  ⏱  Time Elapsed:   28s                               │
-│  💾 Net Free-space Change: +3.12 GB                    │
-│  🍺 Homebrew         Maintenance attempted             │
-│  🔒 CA Trust         Available bundles maintained      │
-│  ⚡ NPM Global       Maintenance attempted             │
-│  🐍 Python / Pip     Maintenance attempted             │
-│  🦀 Rust / Rustup    Update attempted                  │
-│  🐹 Go               Cache cleanup attempted           │
-│  🧹 System Caches    Cleanup attempted                 │
-╰────────────────────────────────────────────────────────╯
+Maintenance summary
+  ✨ Maintenance complete
+  ⏱ Time elapsed: 28s
+  💾 Free-space change: +3.12 GB
+  🍺 Homebrew: Maintenance attempted
+  🔒 CA Trust: Maintenance attempted
+  ⚡ NPM Global: Maintenance attempted
+  🐍 Python / Pip: Maintenance attempted
+  🦀 Rust / Rustup: Update attempted
+  🐹 Go: Cache cleanup attempted
+  🧹 System Caches: Cleanup attempted
 ```
 
 ---
@@ -121,17 +121,17 @@ All-in-One macOS Package & Space Optimizer v2.1.2
 
 | Ecosystem | Detected Tools | Maintenance Actions Performed |
 | :--- | :--- | :--- |
-| **🔒 Security & TLS** | Homebrew `ca-certificates`, Homebrew OpenSSL, `pip3` | Upgrades the installed Homebrew CA formula, rehashes existing OpenSSL cert directories under the active Homebrew prefix, and upgrades `certifi` in the active pip environment |
+| **🔒 Security & TLS** | Homebrew OpenSSL, `pip3` | Rehashes existing OpenSSL cert directories under the active Homebrew prefix and upgrades `certifi` in the active pip environment (Homebrew `ca-certificates` is updated via `brew upgrade`) |
 | **🍺 Homebrew** | `brew` | Formulae and casks upgraded, orphans removed, and (unless `--skip-cache`) old downloads and bottles removed |
 | **⚡ JavaScript / TypeScript** | `npm`, `pnpm`, `yarn`, `bun`, `deno` | Updates npm/pnpm globals, Yarn Classic globals, Bun and Deno runtimes; cache cleanup is skipped with `--skip-cache`. Bun prunes old entries without removing its global store. |
-| **🐍 Python** | `pip3`, `pipx`, `uv`, `conda` | Upgrades pip and outdated packages in the active pip environment; upgrades pipx apps. uv and Conda actions clean caches only. |
+| **🐍 Python** | `pip3`, `pipx`, `uv`, `conda` | Upgrades pip and outdated packages in the active pip environment (skipped when PEP 668 externally managed); upgrades pipx apps. uv and Conda actions clean caches only. |
 | **☕ Java / JVM** | `sdkman`, `gradle` | Updates SDKMAN and installed candidates; removes Gradle transform and journal caches only |
 | **🦀 Rust** | `rustup`, `cargo` | Updates Rust toolchains; optionally removes Cargo registry download and git checkout caches |
 | **🐹 Go** | `go` | Optionally clears module, test, and build caches (`go clean -cache -modcache -testcache`) |
 | **🐘 PHP** | `composer` | Updates global Composer packages and optionally clears Composer's cache |
 | **🍎 Apple / macOS** | `softwareupdate`, `mas` | Optional macOS system updates (`-m`; may require administrator or volume-owner credentials) and Mac App Store app upgrades |
-| **🐳 Containers** | `docker`, `podman` | Removes dangling images; Docker also prunes build cache. Stopped containers and volumes are preserved. Use `--skip-containers` to skip these actions. |
-| **🧹 System & Developer** | Xcode, Wrangler, Trash | Optionally clears `~/.cache`, Xcode `DerivedData`, Wrangler temp files, `.DS_Store` files under `~/projects`, and user Trash with `-t` |
+| **🐳 Containers** | `docker`, `podman` | Removes dangling images when the daemon/machine is running; Docker also prunes build cache. Stopped containers and volumes are preserved. Use `--skip-containers` or `--skip-docker` to skip. |
+| **🧹 System & Developer** | Xcode, Wrangler, Trash | Clears Xcode `DerivedData`, Wrangler temp files, and `.DS_Store` files under `~/Projects` / `~/projects`; optionally clears `~/.cache` (opt-in via `--clean-xdg-cache`) and user Trash with `-t` |
 
 ---
 
@@ -143,6 +143,7 @@ fresh
 
 # 👀 Preview tasks without executing maintenance commands
 fresh --dry-run
+# or: fresh -n
 
 # 🍎 Include macOS system software updates
 fresh --macos
@@ -162,17 +163,43 @@ fresh --disable-autostart
 fresh --verbose
 # or: fresh -v
 
+# 🧹 Opt in/out of clearing files directly under ~/.cache
+fresh --clean-xdg-cache
+fresh --no-clean-xdg-cache
+
 # ⚡ Skip specific subsystems when in a rush
 fresh --skip-brew
 fresh --skip-node
 fresh --skip-python
 fresh --skip-rust
 fresh --skip-go
+fresh --skip-java
+fresh --skip-php
+fresh --skip-mas
 fresh --skip-cache
 fresh --skip-containers
+fresh --skip-docker
+
+# ⚙️ Miscellaneous
+fresh --ignore-config   # Ignore ~/.config/fresh/config for this run
+fresh --no-notify       # Disable macOS desktop notification
+fresh --version         # or: fresh -V
+fresh --help            # or: fresh -h
 ```
 
 `--skip-cache` skips cache pruning across package managers, developer tools, and containers. `--trash` is a separate explicit action and still runs if both flags are supplied.
+
+### Configuration File
+
+Persist default skip/cache preferences in `~/.config/fresh/config` (CLI flags override config values, and `--ignore-config` bypasses the file):
+
+```ini
+# Supported keys (true or false): skip_brew, skip_node, skip_python,
+# skip_rust, skip_go, skip_java, skip_php, skip_mas, skip_cache,
+# skip_containers, skip_docker, clean_xdg_cache
+skip_docker=true
+clean_xdg_cache=false
+```
 
 ---
 
