@@ -82,7 +82,7 @@ For zsh, put this in `~/.zprofile` so login shells also receive it.
   / /_/ ___/ _ \/ ___/ __ \
  / __/ /  /  __(__  ) / / /
 /_/ /_/   \___/____/_/ /_/ 
-macOS Package & System Optimizer v2.2.1 [deep]
+macOS Package & System Optimizer v2.2.2 [deep]
 ──────────────────────────────────────────────────────
 
 ▸ Packages & Toolchains

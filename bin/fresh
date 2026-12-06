@@ -1,6 +1,6 @@
 #!/bin/zsh
 # ==============================================================================
-# fresh (v2.2.1) - Modern All-in-One Package Updater & Disk Space Optimizer
+# fresh (v2.2.2) - Modern All-in-One Package Updater & Disk Space Optimizer
 # Autodetects: Homebrew, NPM, PNPM, Yarn, Bun, Deno, Pip, Pipx, uv, Conda,
 #              Rustup, Cargo, Go, Composer, Mac App Store (mas), Docker, Podman
 # Optional: macOS System Software Updates (--macos / -m)
@@ -11,7 +11,7 @@ set -e
 setopt NULL_GLOB 2>/dev/null || true
 setopt PIPE_FAIL
 
-VERSION="2.2.1"
+VERSION="2.2.2"
 
 # --- Catppuccin Mocha Palette & Styling ---
 BOLD="\033[1m"
@@ -479,7 +479,7 @@ move_to_trash() {
   local src="$1"
   local trash_dir="$HOME/.Trash"
   local base dest ts
-  [ -e "$src" ] || [ -L "$src" ] || return 0
+  [ -e "$src" ] || [ -L "$src" ] || return 1
   mkdir -p "$trash_dir"
   base="$(basename "$src")"
   dest="$trash_dir/$base"
@@ -487,7 +487,7 @@ move_to_trash() {
     ts="$(date +%Y%m%d-%H%M%S)-$$-$RANDOM"
     dest="$trash_dir/${base}.${ts}"
   fi
-  mv -- "$src" "$dest"
+  mv -- "$src" "$dest" 2>/dev/null
 }
 
 clean_orphaned_launchagents() {
@@ -570,7 +570,7 @@ clean_orphaned_app_data() {
   setopt LOCAL_OPTIONS EXTENDED_GLOB
   [ -x "/usr/libexec/PlistBuddy" ] || return 0
   typeset -A installed_ids
-  local app_root info_plist bid candidate_dir item base norm_id inst_id is_installed count=0
+  local app_root app_bundle info_plist bid candidate_dir item base norm_id inst_id is_installed count=0 skipped_perm=0
 
   for app_root in "/Applications" "/System/Applications" "/System/Library/CoreServices" "$HOME/Applications"; do
     [ -d "$app_root" ] || continue
@@ -580,6 +580,27 @@ clean_orphaned_app_data() {
       installed_ids["${bid:l}"]=1
     done < <(find "$app_root" -maxdepth 5 \( -path "*.app/Contents/Info.plist" -o -path "*.appex/Contents/Info.plist" \) 2>/dev/null)
   done
+
+  # Also include apps indexed by Spotlight anywhere on disk (e.g., custom folders, Caskroom)
+  if command -v mdfind >/dev/null 2>&1; then
+    while IFS= read -r app_bundle; do
+      info_plist="${app_bundle}/Contents/Info.plist"
+      [ -f "$info_plist" ] || continue
+      bid="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$info_plist" 2>/dev/null || true)"
+      [ -n "$bid" ] || continue
+      installed_ids["${bid:l}"]=1
+    done < <(mdfind "kMDItemContentType == 'com.apple.application-bundle'" 2>/dev/null)
+  fi
+
+  # Also include all currently running applications via LaunchServices
+  if command -v lsappinfo >/dev/null 2>&1; then
+    while IFS= read -r bid; do
+      bid="${bid#bundleID=\"}"
+      bid="${bid%\"}"
+      [ -n "$bid" ] || continue
+      installed_ids["${bid:l}"]=1
+    done < <(lsappinfo list 2>/dev/null | grep -oE 'bundleID="[^"]+"' || true)
+  fi
 
   # Safety guard: abort if we could not enumerate installed apps (e.g., restricted sandbox).
   if (( ${#installed_ids} < 5 )); then
@@ -630,12 +651,18 @@ clean_orphaned_app_data() {
       done
       [ "$is_installed" = true ] && continue
 
-      move_to_trash "$item"
-      echo "Moved orphaned app remnant to Trash: $item"
-      count=$((count + 1))
+      if move_to_trash "$item"; then
+        echo "Moved orphaned app remnant to Trash: $item"
+        count=$((count + 1))
+      else
+        skipped_perm=$((skipped_perm + 1))
+      fi
     done
   done
   echo "Orphaned app remnants moved to Trash: $count"
+  if (( skipped_perm > 0 )); then
+    echo "Skipped $skipped_perm TCC-protected item(s) (grant Full Disk Access to your terminal to clean ~/Library/Containers)."
+  fi
 }
 
 clean_old_installers() {
@@ -899,7 +926,7 @@ fi
 echo
 echo -e "${BOLD}${C_MAUVE}    ____               __  ${NC}"
 echo -e "${BOLD}${C_BLUE}   / __/______  _____/ /_ ${NC}"
-echo -e "${BOLD}${C_SAPPHIRE}  / /_/ ___/ _ \\/ ___/ __ \\${NC}"
+echo -e "${BOLD}${C_SAPPHIRE}  / /_/ ___/ _ \\/ ___/ __ \\ ${NC}"
 echo -e "${BOLD}${C_CYAN} / __/ /  /  __(__  ) / / /${NC}"
 echo -e "${BOLD}${C_TEAL}/_/ /_/   \\___/____/_/ /_/ ${NC}"
 
@@ -940,7 +967,7 @@ fi
 # ==============================================================================
 # 2. HOMEBREW
 # ==============================================================================
-set_section "Packages & Toolchains"
+set_section "Homebrew"
 if [ "$SKIP_BREW" = false ] && command -v brew >/dev/null 2>&1; then
   run_task "🍺" "Homebrew: Updating formulae & casks" brew update
   run_task "📦" "Homebrew: Upgrading packages" brew upgrade
@@ -997,7 +1024,7 @@ fi
 # ==============================================================================
 # 4. NODE.JS & JAVASCRIPT ECOSYSTEM (Autodetected)
 # ==============================================================================
-set_section "Packages & Toolchains"
+set_section "Language Toolchains"
 if [ "$SKIP_NODE" = false ]; then
   # NPM
   if command -v npm >/dev/null 2>&1; then
